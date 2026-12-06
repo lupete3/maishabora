@@ -271,6 +271,138 @@ SELECT type, COUNT(*) FROM transactions WHERE account_id IS NOT NULL GROUP BY ty
 
 Aucune migration dans cette tranche.
 
-## Tranches suivantes
+## Tranche 4 — Crédits et échéancier
 
-4. Crédits et échéancier de remboursement.
+### Routes
+
+| Méthode | Route | Protection | Rôle |
+|---|---|---|---|
+| GET | `/api/v1/client/credits` | jeton complet | Crédits du membre et chiffres clés (`?status=active` ou `paid`) |
+| GET | `/api/v1/client/credits/{id}` | jeton complet | Détail et échéancier complet |
+
+Les crédits viennent de `credits.user_id` (le bénéficiaire). `credits.agent_id` est l'agent qui suit le crédit : son nom et son téléphone sont envoyés pour que le client sache qui contacter. Le crédit d'un autre membre répond 404 `credit_not_found`, comme un crédit inexistant. Ordre : crédits en cours d'abord, puis du plus récent au plus ancien.
+
+### Chiffres clés (`summary`)
+
+| Champ | Calcul |
+|---|---|
+| `total_paid` | Somme des `paid_amount` |
+| `remaining` | Somme des restes des échéances **non payées** (`total_due − paid_amount`) |
+| `penalties_due` | Pénalités encore dues (`penalty − paid_penalty`) |
+| `installments_paid` / `installments_total` | Échéances payées / total |
+| `overdue_count`, `overdue_amount` | Échéances impayées dont la date est passée, et ce qu'il reste dessus |
+| `next_due` | Première échéance impayée : date, reste à payer, statut |
+
+**Différence volontaire avec l'écran web** : une échéance marquée payée ne doit plus rien au client, même si `total_due > paid_amount`. C'est le cas quand l'IMF a renoncé au reste (crédit soldé « sans intérêt », clôture par la gérance). L'écran « Situation des crédits » additionne encore ces écarts dans son « Montant restant ».
+
+### Échéancier (`schedule`, détail uniquement)
+
+Chaque échéance donne `number`, `due_date`, `paid_date`, `status` et `status_label`, `days_late` (même règle que l'écran web), et `closed_by_management`. Elle donne aussi les montants dus (`principal`, `interest`, `expected`, `penalty`, `total_due`) et deux blocs `paid` et `remaining`, chacun détaillé en `total`, `principal`, `interest` et `penalty`.
+
+| `status` | Signification |
+|---|---|
+| `paid` | Payée (y compris clôturée par la gérance) |
+| `overdue` | Impayée et date dépassée (prime sur le paiement partiel) |
+| `partial` | Pas encore échue, déjà partiellement payée |
+| `upcoming` | Pas encore échue, rien payé |
+
+- Les anciennes échéances sans détail capital/intérêt renvoient `principal` et `interest` à `null`.
+- Le **motif d'une clôture par la gérance n'est pas envoyé** : c'est une note interne. Le client voit seulement que l'échéance a été clôturée.
+
+Extrait :
+
+```json
+{
+  "data": {
+    "id": 41, "status": "active", "currency": "USD", "amount": "300.00", "interest_rate": "10.00",
+    "method_label": "Constant", "frequency_label": "Mensuel", "installments": 3,
+    "summary": { "total_paid": "160.00", "remaining": "235.00", "penalties_due": "5.00",
+                 "overdue_count": 1, "next_due": { "date": "2026-11-26", "amount": "135.00", "status": "overdue" } },
+    "schedule": [
+      { "number": 2, "due_date": "2026-11-26", "status": "overdue", "days_late": 10, "total_due": "135.00",
+        "remaining": { "total": "135.00", "principal": "100.00", "interest": "30.00", "penalty": "5.00" } }
+    ]
+  }
+}
+```
+
+### Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `app/Support/CreditSituation.php` | Reste à payer, statut, retard, chiffres clés |
+| `app/Http/Controllers/Api/V1/Client/CreditController.php` | Liste et détail |
+| `app/Http/Resources/Api/V1/Client/CreditResource.php` | Format d'un crédit (échéancier avec `withSchedule()`) |
+| `app/Http/Resources/Api/V1/Client/RepaymentResource.php` | Format d'une échéance |
+| `tests/Feature/Api/V1/Client/CreditsTest.php` | Tests de la tranche |
+
+Aucune migration dans cette tranche.
+
+## Tranche 5 — Confirmation du mot de passe avant l'affichage des soldes
+
+Dans l'application, les soldes sont **masqués par défaut**. Pour les voir, le
+membre saisit son mot de passe, vérifié par le serveur. Un téléphone laissé
+déverrouillé ne suffit donc pas pour consulter les soldes.
+
+### Route
+
+| Méthode | Adresse | Jeton | Limite |
+|---|---|---|---|
+| `POST` | `/api/v1/client/password/confirm` | complet (`client`) | 5 essais par minute |
+
+```json
+// Demande
+{ "password": "Kivu#2026" }
+
+// 200 : mot de passe correct (rien n'est modifié)
+{ "confirmed": true }
+
+// 422 : mot de passe faux (le jeton reste valable)
+{ "code": "invalid_password", "message": "Mot de passe incorrect.",
+  "errors": { "password": ["Mot de passe incorrect."] } }
+```
+
+- **429** après 5 essais dans la minute (route `throttle:5,1`).
+- **403** `password_change_required` avec un jeton limité.
+- Chaque refus est écrit dans le journal de sécurité (`storage/logs`, canal `daily`).
+- Le mot de passe n'est jamais stocké sur le téléphone : seul le serveur le vérifie.
+
+### Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `app/Http/Controllers/Api/V1/Client/PasswordController.php` | Méthode `confirm()` |
+| `routes/api.php` | Route `password.confirm` |
+| `tests/Feature/Api/V1/Client/PasswordConfirmTest.php` | 6 tests (bon, faux, vide, sans jeton, jeton limité, essais en série) |
+
+Aucune migration. **À déployer en production avant d'installer l'APK qui
+l'utilise** : sans cette route, l'application ne peut pas afficher les soldes.
+
+## Bilan du module client
+
+Les 4 tranches de l'API client sont terminées : connexion, activation et mot de passe, soldes et historique, crédits. Prochaine étape : l'application mobile (voir la section suivante).
+
+## Application mobile : où et comment démarrer
+
+| Décision | Choix | Pourquoi |
+|---|---|---|
+| Dépôt | Nouveau dépôt GitHub **privé** `maishabora-mobile` | Cycle de vie différent (versions publiées sur Play Store / App Store), pas de code mobile dans le déploiement Laravel |
+| Dossier local | `C:\dev\maishabora-mobile`, **hors** de `C:\laragon\www` | Laragon sert tout ce qui est dans `www` sur le web : le code mobile n'a rien à y faire |
+| Outils | Flutter SDK (stable), Android Studio (émulateur et SDK Android), VS Code avec l'extension Flutter | Android d'abord, iOS ensuite (il faut un Mac pour compiler iOS) |
+| Adresse de l'API | Variable de compilation `API_BASE_URL`, jamais écrite en dur | Changer d'environnement sans toucher au code |
+
+### Joindre l'API locale depuis l'émulateur Android
+
+L'émulateur ne connaît pas `maishabora.test`, et `localhost` désigne l'émulateur lui-même. Lancer Laravel sur toutes les interfaces :
+
+```bash
+php artisan serve --host=0.0.0.0 --port=8000
+```
+
+Puis, côté application, `API_BASE_URL=http://10.0.2.2:8000/api/v1/client`. L'adresse `10.0.2.2` est le PC vu depuis l'émulateur. Avec un vrai téléphone sur le même Wi-Fi, utiliser l'adresse IP locale du PC.
+
+### À savoir
+
+- **Pas de CORS à configurer** : c'est une protection des navigateurs. Une application native n'est pas concernée.
+- **HTTPS obligatoire en production** : Android refuse le HTTP en clair par défaut, et le jeton ne doit jamais circuler en clair.
+- Le jeton est stocké dans `flutter_secure_storage` (Keystore Android / Keychain iOS), jamais dans les préférences simples.

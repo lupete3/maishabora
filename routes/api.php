@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\Client\AccountController;
 use App\Http\Controllers\Api\V1\Client\AuthController;
+use App\Http\Controllers\Api\V1\Client\CreditController;
 use App\Http\Controllers\Api\V1\Client\PasswordController;
 use App\Http\Controllers\Api\V1\Client\TransactionController;
 use Illuminate\Support\Facades\Route;
@@ -37,8 +38,18 @@ Route::prefix('v1/client')->name('api.v1.client.')->group(function () {
         // Données : interdites tant que le mot de passe n'a pas été changé
         Route::middleware('client.password')->group(function () {
             Route::get('me', [AuthController::class, 'me'])->name('me');
+
+            // Confirmation du mot de passe avant d'afficher les soldes
+            Route::post('password/confirm', [PasswordController::class, 'confirm'])
+                ->middleware('throttle:5,1')
+                ->name('password.confirm');
+
             Route::get('accounts', [AccountController::class, 'index'])->name('accounts.index');
             Route::get('transactions', [TransactionController::class, 'index'])->name('transactions.index');
+            Route::get('credits', [CreditController::class, 'index'])->name('credits.index');
+            Route::get('credits/{credit}', [CreditController::class, 'show'])
+                ->whereNumber('credit')
+                ->name('credits.show');
         });
     });
 });
