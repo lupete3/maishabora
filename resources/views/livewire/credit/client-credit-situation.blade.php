@@ -157,7 +157,7 @@
                                         <th>Total Restant</th>
                                         <th>Status</th>
                                         <th>Retard (jours)</th>
-                                        @can('modifier-transaction-compte')<th>Action</th>@endcan
+                                        @canany(['modifier-transaction-compte', 'cloturer-echeance-credit'])<th>Action</th>@endcanany
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -192,7 +192,10 @@
                                             <td>{{ number_format($r->paid_amount, 2) }}</td>
                                             <td>{{ number_format($r->total_due - $r->paid_amount, 2) }}</td>
                                             <td>
-                                                @if ($r->is_paid)
+                                                @if ($r->is_paid && $r->closed_at)
+                                                    <span class="badge bg-success">Payé</span>
+                                                    <span class="badge bg-label-info d-block mt-1" title="Clôturée le {{ \Carbon\Carbon::parse($r->closed_at)->format('d/m/Y H:i') }} : {{ $r->closure_reason }}">Clôturée (gérance)</span>
+                                                @elseif ($r->is_paid)
                                                     <span class="badge bg-success">Payé</span>
                                                 @elseif ($paidTotal > 0 && $remaining > 0)
                                                     <span class="badge bg-warning text-dark">Partiel</span>
@@ -213,7 +216,8 @@
                                                     <span class="text-muted">0</span>
                                                 @endif
                                             </td>
-                                            <td>
+                                            @canany(['modifier-transaction-compte', 'cloturer-echeance-credit'])
+                                            <td class="text-nowrap">
                                                 @if (!$r->is_paid)
                                                     @can('modifier-transaction-compte')
                                                         <button class="btn btn-sm btn-outline-success"
@@ -221,10 +225,26 @@
                                                             Modifier
                                                         </button>
                                                     @endcan
+                                                    @can('cloturer-echeance-credit')
+                                                        <button class="btn btn-sm btn-outline-primary"
+                                                            wire:click="prepareClosure({{ $r->id }})"
+                                                            title="Marquer l'échéance payée en annulant la pénalité (décision de la gérance)">
+                                                            <i class="bx bx-check-double"></i> Clôturer
+                                                        </button>
+                                                    @endcan
+                                                @elseif ($r->closed_at)
+                                                    @can('cloturer-echeance-credit')
+                                                        <button class="btn btn-sm btn-outline-danger"
+                                                            wire:click="cancelClosure({{ $r->id }})"
+                                                            wire:confirm="Annuler la clôture de cette échéance ? La pénalité et les montants d'origine seront rétablis, et le crédit repassera en cours s'il avait été soldé par cette clôture.">
+                                                            <i class="bx bx-undo"></i> Annuler la clôture
+                                                        </button>
+                                                    @endcan
                                                 @else
                                                     <span class="text-muted">Aucune action</span>
                                                 @endif
                                             </td>
+                                            @endcanany
                                         @empty
                                         <tr>
                                             <td colspan="10" class="text-center">Aucune échéance trouvée.</td>
@@ -293,4 +313,59 @@
                 </div>
             </div>
         </div>
+    </div>
+
+    {{-- Clôture d'une échéance sur décision de la gérance --}}
+    <div wire:ignore.self class="modal fade" id="closeRepaymentModal" tabindex="-1" aria-hidden="true" style="z-index: 1070;">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Clôturer l'échéance (décision de la gérance)</h5>
+                    <button type="button" class="btn-close" wire:click="closeClosureModal()" aria-label="Fermer"></button>
+                </div>
+                <div class="modal-body">
+                    @if (!empty($closureApercu))
+                        @php
+                            $deviseCloture = $selectedCredit?->currency;
+                            $fCloture = fn ($v) => number_format((float) $v, 2, ',', ' ') . ' ' . $deviseCloture;
+                        @endphp
+                        @if (! $closureApercu['possible'])
+                            <div class="alert alert-danger mb-0">{{ $closureApercu['motif_refus'] }}</div>
+                        @else
+                            <p class="small text-muted">La pénalité est annulée : ce que le client a payé comme pénalité est reporté sur l'échéance, qui devient entièrement payée.</p>
+                            <table class="table table-sm mb-3">
+                                <tr><td>Reste dû sur l'échéance (hors pénalité)</td><td class="text-end fw-bold">{{ $fCloture($closureApercu['reste_sans_penalite']) }}</td></tr>
+                                <tr><td>Pénalité déjà payée par le client</td><td class="text-end">{{ $fCloture($closureApercu['penalite_payee']) }}</td></tr>
+                                <tr><td>Reportée sur l'intérêt</td><td class="text-end">{{ $fCloture($closureApercu['report_interet']) }}</td></tr>
+                                <tr><td>Reportée sur le capital</td><td class="text-end">{{ $fCloture($closureApercu['report_capital']) }}</td></tr>
+                                <tr><td>Pénalité annulée</td><td class="text-end text-danger">{{ $fCloture($closureApercu['penalite_annulee']) }}</td></tr>
+                            </table>
+                            @if ($closureApercu['derniere'])
+                                <div class="alert alert-info py-2">C'est la dernière échéance non payée : <strong>le crédit sera aussi marqué payé</strong>.</div>
+                            @endif
+                            <form wire:submit.prevent="confirmClosure">
+                                <div class="mb-3">
+                                    <label class="form-label" for="closure_date">Date réelle du paiement par le client</label>
+                                    <input type="date" id="closure_date" wire:model="closure_date" class="form-control" max="{{ now()->toDateString() }}">
+                                    @error('closure_date') <span class="text-danger small">{{ $message }}</span> @enderror
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="closure_reason">Motif (décision de la gérance)</label>
+                                    <textarea id="closure_reason" wire:model="closure_reason" class="form-control" rows="2"
+                                        placeholder="Ex. : montant envoyé le 28/11, déposé le 30/11 ; pénalité annulée sur ordre de la gérance"></textarea>
+                                    @error('closure_reason') <span class="text-danger small">{{ $message }}</span> @enderror
+                                </div>
+                                <div class="d-flex justify-content-end gap-2">
+                                    <button type="button" class="btn btn-outline-secondary" wire:click="closeClosureModal()">Annuler</button>
+                                    <button type="submit" class="btn btn-primary" wire:loading.attr="disabled">
+                                        <i class="bx bx-check-double me-1"></i> Confirmer la clôture
+                                    </button>
+                                </div>
+                            </form>
+                        @endif
+                    @endif
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
