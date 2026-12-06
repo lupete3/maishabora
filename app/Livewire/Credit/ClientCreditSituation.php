@@ -3,10 +3,14 @@
 namespace App\Livewire\Credit;
 
 use Livewire\Component;
+use App\Helpers\UserLogHelper;
 use App\Models\User;
 use App\Models\Credit;
 use App\Models\Repayment;
+use App\Services\RepaymentClosureService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 class ClientCreditSituation extends Component
 {
@@ -23,9 +27,94 @@ class ClientCreditSituation extends Component
     public $edit_penalty;
     public $edit_total_due;
 
+    // Clôture d'une échéance sur décision de la gérance (pénalité annulée)
+    public $closureRepaymentId;
+    public $closureApercu = [];
+    public $closure_date;
+    public $closure_reason = '';
+
     public function mount($userId)
     {
         $this->user = User::with(['credits.repayments'])->findOrFail($userId);
+    }
+
+    /** Ouvre la confirmation avec l'aperçu chiffré de la clôture. */
+    public function prepareClosure($repaymentId, RepaymentClosureService $closures)
+    {
+        Gate::authorize('cloturer-echeance-credit');
+
+        $repayment = Repayment::findOrFail($repaymentId);
+        $this->closureRepaymentId = $repayment->id;
+        $this->closureApercu = $closures->apercu($repayment);
+        $this->closure_date = now()->toDateString();
+        $this->closure_reason = '';
+        $this->resetErrorBag();
+        $this->dispatch('openModal', name: 'closeRepaymentModal');
+    }
+
+    public function confirmClosure(RepaymentClosureService $closures)
+    {
+        Gate::authorize('cloturer-echeance-credit');
+
+        $this->validate([
+            'closure_date' => 'required|date|before_or_equal:today',
+            'closure_reason' => 'required|string|min:5|max:500',
+        ], [], ['closure_date' => 'date réelle du paiement', 'closure_reason' => 'motif']);
+
+        $repayment = Repayment::findOrFail($this->closureRepaymentId);
+
+        try {
+            $repayment = $closures->cloturer($repayment, Carbon::parse($this->closure_date), trim($this->closure_reason), Auth::user());
+        } catch (\RuntimeException $e) {
+            notyf()->error($e->getMessage());
+
+            return;
+        }
+
+        UserLogHelper::log_user_activity(
+            action: 'Cloture_echeance_credit',
+            description: "Clôture de l'échéance n°{$repayment->id} du crédit #{$repayment->credit_id} ({$this->user->code}) sur décision de la gérance : "
+                . "pénalité annulée {$repayment->closure_penalty_cancelled}, reportée {$repayment->closure_reallocated}, payée le {$this->closure_date}. Motif : {$repayment->closure_reason}",
+        );
+
+        notyf()->success($repayment->credit->fresh()->is_paid
+            ? "Échéance clôturée. C'était la dernière : le crédit est marqué payé."
+            : 'Échéance clôturée.');
+
+        $this->dispatch('closeModal', name: 'closeRepaymentModal');
+        $this->refreshAfterClosure($repayment->credit_id);
+    }
+
+    public function cancelClosure($repaymentId, RepaymentClosureService $closures)
+    {
+        Gate::authorize('cloturer-echeance-credit');
+
+        try {
+            $repayment = $closures->annuler(Repayment::findOrFail($repaymentId), Auth::user());
+        } catch (\RuntimeException $e) {
+            notyf()->error($e->getMessage());
+
+            return;
+        }
+
+        UserLogHelper::log_user_activity(
+            action: 'Annulation_cloture_echeance',
+            description: "Annulation de la clôture de l'échéance n°{$repayment->id} du crédit #{$repayment->credit_id} ({$this->user->code}) : valeurs d'origine rétablies.",
+        );
+
+        notyf()->success("Clôture annulée : l'échéance est revenue à son état d'origine.");
+        $this->refreshAfterClosure($repayment->credit_id);
+    }
+
+    public function closeClosureModal()
+    {
+        $this->dispatch('closeModal', name: 'closeRepaymentModal');
+    }
+
+    private function refreshAfterClosure(int $creditId): void
+    {
+        $this->user = User::with(['credits.repayments'])->findOrFail($this->user->id);
+        $this->showRepayments($creditId);
     }
 
     public function closeRepaymentsModal()
