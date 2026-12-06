@@ -49,6 +49,9 @@ class ClientCreditSituation extends Component
         $this->closure_date = now()->toDateString();
         $this->closure_reason = '';
         $this->resetErrorBag();
+        // Deux fenêtres Bootstrap superposées se gênent (la seconde reste derrière) :
+        // on masque la liste des remboursements, puis on ouvre la confirmation.
+        $this->dispatch('closeModal', name: 'repaymentsModal');
         $this->dispatch('openModal', name: 'closeRepaymentModal');
     }
 
@@ -108,7 +111,9 @@ class ClientCreditSituation extends Component
 
     public function closeClosureModal()
     {
+        // Retour à la liste des remboursements du même crédit
         $this->dispatch('closeModal', name: 'closeRepaymentModal');
+        $this->dispatch('openModal', name: 'repaymentsModal');
     }
 
     private function refreshAfterClosure(int $creditId): void

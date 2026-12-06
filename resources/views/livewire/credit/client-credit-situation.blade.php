@@ -316,7 +316,7 @@
     </div>
 
     {{-- Clôture d'une échéance sur décision de la gérance --}}
-    <div wire:ignore.self class="modal fade" id="closeRepaymentModal" tabindex="-1" aria-hidden="true" style="z-index: 1070;">
+    <div wire:ignore.self class="modal fade" id="closeRepaymentModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
