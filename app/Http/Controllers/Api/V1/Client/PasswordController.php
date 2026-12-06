@@ -7,6 +7,7 @@ use App\Http\Requests\Api\V1\Client\ChangePasswordRequest;
 use App\Http\Resources\Api\V1\Client\ClientProfileResource;
 use App\Services\ClientTokenIssuer;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -70,5 +71,40 @@ class PasswordController extends Controller
             'must_change_password' => false,
             'client' => new ClientProfileResource($user->fresh()->load('agent')),
         ]);
+    }
+
+    /**
+     * POST /api/v1/client/password/confirm
+     *
+     * Vérifie le mot de passe du membre déjà connecté, sans rien modifier.
+     * L'application l'appelle avant d'afficher les soldes : un téléphone
+     * laissé déverrouillé ne suffit pas pour les voir.
+     *
+     * Protégé contre les essais en série par la route (throttle:5,1).
+     */
+    public function confirm(Request $request): JsonResponse
+    {
+        $request->validate(
+            ['password' => ['required', 'string', 'max:64']],
+            ['password.required' => 'Saisissez votre mot de passe.'],
+        );
+
+        $user = $request->user();
+
+        if (! Hash::check($request->string('password')->toString(), $user->password)) {
+            Log::channel('daily')->warning('API mobile : confirmation du mot de passe refusée', [
+                'user_id' => $user->id,
+                'device' => $user->currentAccessToken()->name,
+                'ip' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'code' => 'invalid_password',
+                'message' => 'Mot de passe incorrect.',
+                'errors' => ['password' => ['Mot de passe incorrect.']],
+            ], 422);
+        }
+
+        return response()->json(['confirmed' => true]);
     }
 }

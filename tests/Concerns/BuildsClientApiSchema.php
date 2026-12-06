@@ -80,6 +80,47 @@ trait BuildsClientApiSchema
             $table->timestamps();
         });
 
+        Schema::create('credits', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->unsignedBigInteger('agent_id')->nullable();
+            $table->unsignedBigInteger('account_id')->nullable();
+            $table->string('currency');
+            $table->decimal('amount', 15, 2);
+            $table->decimal('interest_rate', 5, 2);
+            $table->integer('installments');
+            $table->date('start_date');
+            $table->date('due_date');
+            $table->decimal('frais_credit', 15, 2)->default(0);
+            $table->decimal('mutuelle', 15, 2)->nullable();
+            $table->string('credit_type');
+            $table->string('repayment_type');
+            $table->boolean('is_paid')->default(false);
+            $table->timestamps();
+        });
+
+        Schema::create('repayments', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('credit_id');
+            $table->date('due_date');
+            $table->date('paid_date')->nullable();
+            $table->decimal('expected_amount', 15, 2);
+            $table->decimal('principal_amount', 15, 2)->nullable();
+            $table->decimal('interest_amount', 15, 2)->nullable();
+            $table->decimal('penalty', 15, 2)->default(0);
+            $table->decimal('total_due', 15, 2);
+            $table->decimal('paid_amount', 15, 2)->default(0);
+            $table->decimal('paid_principal', 15, 2)->default(0);
+            $table->decimal('paid_interest', 15, 2)->default(0);
+            $table->decimal('paid_penalty', 15, 2)->default(0);
+            $table->boolean('is_paid')->default(false);
+            $table->date('last_penalty_calculation_date')->nullable();
+            $table->timestamp('closed_at')->nullable();
+            $table->unsignedBigInteger('closed_by')->nullable();
+            $table->string('closure_reason', 500)->nullable();
+            $table->timestamps();
+        });
+
         Schema::create('personal_access_tokens', function (Blueprint $table) {
             $table->id();
             $table->morphs('tokenable');
