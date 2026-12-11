@@ -82,7 +82,7 @@
                 </table>
             </div>
             @if ($inventories->hasPages())
-                <div class="card-body">{{ $inventories->links() }}</div>
+                <div class="card-body">{{ $inventories->links('pagination::bootstrap-5') }}</div>
             @endif
         </div>
     </div>

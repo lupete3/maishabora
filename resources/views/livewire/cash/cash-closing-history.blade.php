@@ -42,8 +42,8 @@
                             <td>{{ $closing->user->name. ' '. $closing->user->postnom }}</td>
                             <td>{{ \Carbon\Carbon::parse($closing->created_at)->format('d/m/Y H:i') }}</td>
                             <td>{{ number_format($closing->logical_usd, 2) }} $</td>
-                            <td>{{ number_format($closing->physical_cdf, 2) }} Fc</td>
-                            <td>{{ number_format($closing->logical_usd, 2) }} $</td>
+                            <td>{{ number_format($closing->logical_cdf, 2) }} Fc</td>
+                            <td>{{ number_format($closing->physical_usd, 2) }} $</td>
                             <td>{{ number_format($closing->physical_cdf, 2) }} Fc</td>
                             <td>{{ number_format($closing->gap_usd, 2) }} $</td>
                             <td>{{ number_format($closing->gap_cdf, 2) }} Fc</td>
