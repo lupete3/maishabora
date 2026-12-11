@@ -148,6 +148,8 @@ Route::middleware(['auth', 'check.status', 'auth.session', 'permission:gerer-inv
         Route::post('/{inventory}/finaliser', 'finalize')->name('finalize');
         Route::get('/{inventory}/exporter', 'export')->name('export');
         Route::get('/{inventory}', 'show')->name('show');
+        // Contrôle supplémentaire dans le contrôleur : permission supprimer-inventaire-carnets
+        Route::delete('/{inventory}', 'destroy')->name('destroy');
     });
 
 Route::middleware(['auth', 'check.status', 'auth.session', 'permission:afficher-client'])->group(function () {

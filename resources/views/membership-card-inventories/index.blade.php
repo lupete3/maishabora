@@ -11,6 +11,10 @@
             </a>
         </div>
 
+        @error('reason')
+            <div class="alert alert-danger">Suppression non effectuée : {{ $message }}</div>
+        @enderror
+
         <div class="card mb-4">
             <div class="card-body">
                 <form method="GET" action="{{ route('card-inventories.index') }}" class="row g-3 align-items-end">
@@ -73,6 +77,14 @@
                                     <a href="{{ route('card-inventories.export', $inventory) }}" class="btn btn-sm btn-outline-secondary">
                                         {{ $inventory->status === 'recorded' ? 'PDF' : 'PDF provisoire' }}
                                     </a>
+                                    @can('supprimer-inventaire-carnets')
+                                        <button type="button" class="btn btn-sm btn-outline-danger js-supprimer-inventaire"
+                                            data-bs-toggle="modal" data-bs-target="#supprimerInventaireModal"
+                                            data-action="{{ route('card-inventories.destroy', $inventory) }}"
+                                            data-libelle="{{ $inventory->inventory_date->format('d/m/Y') }} — {{ $inventory->agent_name }} ({{ $inventory->status === 'recorded' ? 'enregistré' : 'brouillon' }}, {{ $inventory->items_count }} carnet(s))">
+                                            <i class="bx bx-trash"></i> Supprimer
+                                        </button>
+                                    @endcan
                                 </td>
                             </tr>
                         @empty
@@ -86,4 +98,50 @@
             @endif
         </div>
     </div>
+
+    @can('supprimer-inventaire-carnets')
+        {{-- Confirmation de suppression (une seule fenêtre, remplie selon la ligne cliquée) --}}
+        <div class="modal fade" id="supprimerInventaireModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <form method="POST" action="" class="modal-content" id="supprimerInventaireForm">
+                    @csrf
+                    @method('DELETE')
+                    @foreach (['from', 'to', 'agent_id', 'page'] as $champ)
+                        @if (request($champ))<input type="hidden" name="{{ $champ }}" value="{{ request($champ) }}">@endif
+                    @endforeach
+                    <div class="modal-header">
+                        <h5 class="modal-title">Supprimer l'inventaire</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-2">Inventaire : <strong id="supprimerInventaireLibelle"></strong></p>
+                        <div class="alert alert-warning small">
+                            L'inventaire et toutes ses lignes seront supprimés définitivement. Les carnets, les mises et les comptes
+                            ne sont pas touchés. Un résumé de l'inventaire est conservé dans le journal d'activité.
+                        </div>
+                        <label for="supprimerInventaireMotif" class="form-label">Motif de la suppression</label>
+                        <textarea id="supprimerInventaireMotif" name="reason" class="form-control" rows="2" required minlength="5" maxlength="500"
+                            placeholder="Ex. : inventaire créé en double, erreur d'agent…"></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+                        <button type="submit" class="btn btn-danger"><i class="bx bx-trash me-1"></i> Supprimer définitivement</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const form = document.getElementById('supprimerInventaireForm');
+                document.querySelectorAll('.js-supprimer-inventaire').forEach(function (bouton) {
+                    bouton.addEventListener('click', function () {
+                        form.action = bouton.dataset.action;
+                        document.getElementById('supprimerInventaireLibelle').textContent = bouton.dataset.libelle;
+                        document.getElementById('supprimerInventaireMotif').value = '';
+                    });
+                });
+            });
+        </script>
+    @endcan
 @endsection

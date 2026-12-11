@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\UserLogHelper;
 use App\Models\CompanyInformation;
 use App\Models\MembershipCardInventory;
 use App\Models\MembershipCardInventoryItem;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Services\MembershipCardInventoryService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class MembershipCardInventoryController extends Controller
@@ -177,5 +179,45 @@ class MembershipCardInventoryController extends Controller
             ->setPaper('a4', 'landscape');
 
         return $pdf->download('inventaire-carnets-'.$inventory->inventory_date->format('Y-m-d').'-'.$inventory->id.'.pdf');
+    }
+
+    /**
+     * Supprime un inventaire (brouillon ou enregistré) et ses lignes, avec un motif.
+     * Un inventaire ne modifie ni les carnets, ni les comptes : rien d'autre n'est touché.
+     * Un résumé est gardé dans le journal d'activité.
+     */
+    public function destroy(Request $request, MembershipCardInventory $inventory)
+    {
+        Gate::authorize('supprimer-inventaire-carnets');
+
+        $data = $request->validate([
+            'reason' => 'required|string|min:5|max:500',
+        ], [], ['reason' => 'motif']);
+
+        $lignes = $inventory->items()->count();
+        $ecarts = $inventory->items()->where('difference', '!=', 0)->count();
+        $totalEcart = (float) $inventory->items()->sum('difference');
+        $resume = sprintf(
+            "Suppression de l'inventaire de carnets #%d du %s (agent : %s, statut : %s) : %d ligne(s), %d écart(s), écart total %s. Motif : %s",
+            $inventory->id,
+            $inventory->inventory_date->format('d/m/Y'),
+            $inventory->agent_name,
+            $inventory->status === 'recorded' ? 'enregistré' : 'brouillon',
+            $lignes,
+            $ecarts,
+            number_format($totalEcart, 2, ',', ' '),
+            trim($data['reason'])
+        );
+
+        DB::transaction(function () use ($inventory) {
+            $inventory->items()->delete();
+            $inventory->delete();
+        });
+
+        UserLogHelper::log_user_activity(action: 'Suppression_inventaire_carnets', description: $resume);
+
+        notyf()->success("L'inventaire du {$inventory->inventory_date->format('d/m/Y')} ({$inventory->agent_name}) a été supprimé.");
+
+        return redirect()->route('card-inventories.index', $request->only(['from', 'to', 'agent_id', 'page']));
     }
 }
