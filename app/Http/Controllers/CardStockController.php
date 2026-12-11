@@ -72,8 +72,14 @@ class CardStockController extends Controller
                 ->when(!$inventory, fn ($q) => $q->whereHas('items', fn ($items) => $items->where('status', 'in_stock')))->get();
         }
 
+        // La liste des carnets n'est chargée qu'après un filtre ou une recherche :
+        // sans critère, elle parcourrait tout le stock et chargerait inutilement le serveur.
+        $filtered = collect($request->only(['type', 'status', 'collector', 'batch', 'search', 'from', 'to']))
+            ->contains(fn ($value) => trim((string) $value) !== '');
+
         return view('card-stock.index', [
-            'items' => $inventory ? $query->with(['batch', 'collector', 'sale.member'])->latest('id')->paginate(50)->withQueryString() : null,
+            'items' => ($inventory && $filtered) ? $query->with(['batch', 'collector', 'sale.member'])->latest('id')->paginate(50)->withQueryString() : null,
+            'filtered' => $filtered,
             'counts' => $counts, 'salesTotals' => $salesTotals, 'collectorCounts' => $collectorCounts,
             'collectors' => ($inventory || $section === 'assign') ? User::select('id', 'name', 'postnom', 'role')
                 ->whereIn('role', ['recouvreur', 'admin'])->where('status', true)->orderBy('name')->get() : collect(),

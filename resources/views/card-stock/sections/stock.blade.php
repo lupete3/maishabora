@@ -13,6 +13,13 @@
         <div class="col-md-3 mt-2"><label for="stock.blade-to" class="form-label">Réception jusqu'au</label><input type="date" name="to" value="{{ request('to') }}" class="form-control" id="stock.blade-to"></div>
     </div><div class="mt-2"><button class="btn btn-primary">Filtrer</button> <a href="{{ url()->current().'?section='.$section }}" class="btn btn-outline-secondary">Réinitialiser</a>
     @can('afficher-rapport-stock-carnets')<a href="{{ route('card-stock.export', request()->query()) }}" class="btn btn-outline-primary">Exporter CSV</a>@endcan</div></form>
+    @if (! $items)
+    {{-- Aucun critère : la liste n'est pas chargée, pour ne pas parcourir tout le stock --}}
+    <div class="card mb-3"><div class="card-body text-center text-muted py-5">
+        <i class="bx bx-filter-alt fs-1 d-block mb-2" aria-hidden="true"></i>
+        Choisissez au moins un filtre (type, statut, agent, lot, dates) ou faites une recherche, puis cliquez sur <strong>Filtrer</strong> pour afficher les carnets.
+    </div></div>
+    @else
     <form method="POST" action="{{ route('card-stock.move') }}" data-stock-confirm="Confirmer ce mouvement de carnets ?">@csrf
     <div class="card mb-3"><div class="table-responsive"><table class="table"><thead><tr><th>Sélection</th><th>Carnet</th><th>Type / lot</th><th>Statut</th><th>Agent</th><th>Membre / code</th><th>Prix</th><th>Mise quotidienne</th><th>Vente</th></tr></thead><tbody>
         @forelse($items as $item)<tr>
@@ -41,4 +48,5 @@
     @endcanany
     @endunless
     </form>
-    {{ $items->links() }}
+    {{ $items->links('pagination::bootstrap-5') }}
+    @endif
