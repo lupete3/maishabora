@@ -77,3 +77,29 @@ php artisan migrate --path=database/migrations/2026_11_12_151000_add_draft_suppo
 Ne pas utiliser `migrate:fresh`, `migrate:refresh` ou un rollback pour déployer cette fonctionnalité. La migration de brouillon refuse volontairement son rollback, car les statuts « non inventorié » et les brouillons ne peuvent pas être représentés sans perte dans l’ancien schéma.
 
 Les tests de cette fonctionnalité utilisent SQLite en mémoire via la configuration PHPUnit ; ils n’ont pas besoin de la base de production.
+
+## Suppression d'un inventaire (11/12/2026)
+
+Liste `/inventaires-carnets` → bouton **Supprimer** sur chaque ligne.
+
+- **Concerne tous les inventaires**, brouillons comme enregistrés.
+- **Une confirmation et un motif sont obligatoires** (5 à 500 caractères), dans une fenêtre qui rappelle la date, l'agent, le statut et le nombre de carnets.
+- **Ce qui est supprimé** : l'inventaire et toutes ses lignes. Un inventaire ne modifie ni les carnets, ni les mises, ni les comptes, ni l'argent : la suppression ne touche à rien d'autre.
+- **Ce qui est conservé** : un résumé dans le journal d'activité (action `Suppression_inventaire_carnets`). Il contient le numéro, la date, l'agent, le statut, le nombre de lignes, le nombre d'écarts, l'écart total, le motif et l'auteur.
+- **Accès** : permission **`supprimer-inventaire-carnets`**, attribuée aux rôles **Admin** (le gérant) et **SUPER IT** par la migration `2026_12_11_100000_add_delete_card_inventory_permission.php`. Cette migration ne fait qu'ajouter des lignes. Le bouton n'apparaît qu'aux personnes qui ont cette permission.
+- Après la suppression, la liste revient sur la même page, avec les mêmes filtres.
+
+### Fichiers
+| Rôle | Fichier |
+|---|---|
+| Permission | `database/migrations/2026_12_11_100000_add_delete_card_inventory_permission.php` |
+| Route | `routes/web.php` : `card-inventories.destroy` (DELETE `/inventaires-carnets/{inventory}`) |
+| Suppression et journal | `app/Http/Controllers/MembershipCardInventoryController.php` (`destroy`) |
+| Bouton et confirmation | `resources/views/membership-card-inventories/index.blade.php` |
+| Tests | `tests/Feature/MembershipCardInventoryTest.php`. Suppression avec motif et journal, carnets intacts ; refus sans motif ou sans permission |
+
+### Déploiement
+```bash
+php artisan migrate
+php artisan optimize:clear
+```

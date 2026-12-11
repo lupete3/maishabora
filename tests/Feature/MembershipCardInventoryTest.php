@@ -383,6 +383,75 @@ class MembershipCardInventoryTest extends TestCase
         DB::table('daily_contributions')->where('id', $mise->id)->update(['updated_at' => $paidAt]);
     }
 
+    /** Inventaire enregistré de deux carnets, dont un avec écart, pour les tests de suppression. */
+    private function inventaireEnregistre()
+    {
+        $one = $this->card('EP-501');
+        $two = $this->card('EP-502');
+        $inventory = $this->service->createDraft($this->agent->id, today()->toDateString(), [$one->id, $two->id]);
+        foreach ($inventory->items()->get() as $item) {
+            $this->service->saveLine($inventory, $item->id, $item->card_code === 'EP-501' ? '5000.00' : '0.00');
+        }
+        $this->service->finalize($inventory);
+
+        Schema::create('user_logs', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->string('action');
+            $table->text('description')->nullable();
+            $table->string('device')->nullable();
+            $table->string('ip_address')->nullable();
+            $table->timestamps();
+        });
+
+        return $inventory->fresh();
+    }
+
+    public function test_inventory_can_be_deleted_with_a_reason_and_is_logged(): void
+    {
+        $this->actingAs(User::create(['name' => 'Admin', 'role' => 'admin', 'status' => true]));
+        Gate::define('supprimer-inventaire-carnets', fn (User $user) => true);
+        $inventory = $this->inventaireEnregistre();
+        $cards = MembershipCard::count();
+
+        $response = app(MembershipCardInventoryController::class)
+            ->destroy(Request::create('/inventaires-carnets/'.$inventory->id, 'DELETE', ['reason' => 'Inventaire créé en double']), $inventory);
+
+        $this->assertSame(route('card-inventories.index'), $response->getTargetUrl());
+        $this->assertSame(0, DB::table('membership_card_inventories')->count());
+        $this->assertSame(0, DB::table('membership_card_inventory_items')->count());
+        $this->assertSame($cards, MembershipCard::count()); // les carnets ne sont pas touchés
+
+        $log = DB::table('user_logs')->first();
+        $this->assertSame('Suppression_inventaire_carnets', $log->action);
+        $this->assertStringContainsString('2 ligne(s), 1 écart(s)', $log->description);
+        $this->assertStringContainsString('statut : enregistré', $log->description);
+        $this->assertStringContainsString('Motif : Inventaire créé en double', $log->description);
+    }
+
+    public function test_inventory_deletion_requires_a_reason_and_the_permission(): void
+    {
+        $this->actingAs(User::create(['name' => 'Agent B', 'role' => 'recouvreur', 'status' => true]));
+        $inventory = $this->inventaireEnregistre();
+        $controller = app(MembershipCardInventoryController::class);
+
+        Gate::define('supprimer-inventaire-carnets', fn (User $user) => true);
+        try {
+            $controller->destroy(Request::create('/', 'DELETE', ['reason' => 'non']), $inventory);
+            $this->fail('Un motif trop court doit être refusé.');
+        } catch (ValidationException) {
+            $this->assertSame(1, DB::table('membership_card_inventories')->count());
+        }
+
+        Gate::define('supprimer-inventaire-carnets', fn (User $user) => false);
+        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
+        try {
+            $controller->destroy(Request::create('/', 'DELETE', ['reason' => 'Motif suffisant']), $inventory);
+        } finally {
+            $this->assertSame(1, DB::table('membership_card_inventories')->count());
+        }
+    }
+
     private function card(string $code, array $attributes = []): MembershipCard
     {
         return MembershipCard::create(array_merge([
