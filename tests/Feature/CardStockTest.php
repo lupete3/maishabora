@@ -372,8 +372,12 @@ class CardStockTest extends TestCase
         }
         $view = $controller->index(\Illuminate\Http\Request::create('/carnets-stock', 'GET', ['search' => 'Jean', 'status' => 'in_stock']));
         $this->assertSame(0, $view->getData()['items']->total());
+        // Une recherche vide n'est pas un critère : la liste n'est pas chargée (allège le serveur)
         $view = $controller->index(\Illuminate\Http\Request::create('/carnets-stock', 'GET', ['search' => '   ']));
-        $this->assertSame(3, $view->getData()['items']->total());
+        $this->assertNull($view->getData()['items']);
+        $this->assertFalse($view->getData()['filtered']);
+        $view = $controller->index(\Illuminate\Http\Request::create('/carnets-stock', 'GET', ['status' => 'in_stock']));
+        $this->assertSame(2, $view->getData()['items']->total()); // le carnet vendu est exclu
     }
 
     public function test_inactivity_filters_include_cutoff_dates_and_apply_to_stats_list_and_csv(): void
