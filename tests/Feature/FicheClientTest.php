@@ -8,6 +8,7 @@ use App\Services\FicheClientService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
@@ -28,7 +29,7 @@ class FicheClientTest extends TestCase
             foreach (['code', 'name', 'postnom', 'prenom', 'telephone', 'sexe', 'email', 'role', 'lieu_naissance',
                 'type_piece', 'numero_piece', 'etat_civil', 'profession', 'source_revenu', 'nom_employeur', 'nom_conjoint',
                 'telephone_conjoint', 'nom_reference', 'telephone_reference', 'lien_reference', 'adresse_physique',
-                'province', 'ville', 'commune', 'quartier', 'nationalite', 'niveau_etude'] as $col) {
+                'province', 'ville', 'commune', 'quartier', 'nationalite', 'niveau_etude', 'photo_profil'] as $col) {
                 $t->string($col)->nullable();
             }
             $t->date('date_naissance')->nullable();
@@ -137,5 +138,30 @@ class FicheClientTest extends TestCase
         $this->assertSame('Carte de réfugié', $fiche['autres']['piece']);
         $this->assertNull($fiche['cases']['etat_civil']);
         $this->assertSame('Rwandaise', $fiche['autres']['nationalite']);
+    }
+
+    public function test_photo_du_membre_ou_cadre_vide_sur_la_fiche_remplie(): void
+    {
+        Storage::fake('public');
+        $controller = app(MemberTransactionReportController::class);
+
+        // Sans photo : cadre vide marqué « Photo »
+        $html = $controller->print(2, app(FicheClientService::class))->render();
+        $this->assertStringContainsString('<div class="photo">', $html);
+        $this->assertStringNotContainsString('alt="Photo du membre"', $html);
+
+        // Photo enregistrée mais fichier disparu : cadre vide aussi
+        DB::table('users')->where('id', 2)->update(['photo_profil' => 'photos_profil/absente.jpg']);
+        $this->assertNull(app(FicheClientService::class)->donnees(User::find(2))['valeurs']['photo']);
+
+        // Photo présente : affichée
+        Storage::disk('public')->put('photos_profil/moise.jpg', 'image');
+        DB::table('users')->where('id', 2)->update(['photo_profil' => 'photos_profil/moise.jpg']);
+        $html = $controller->print(2, app(FicheClientService::class))->render();
+        $this->assertStringContainsString('alt="Photo du membre"', $html);
+        $this->assertStringContainsString('photos_profil/moise.jpg', $html);
+
+        // Fiche vierge : pas de cadre photo
+        $this->assertStringNotContainsString('<div class="photo">', $controller->blank(app(FicheClientService::class))->render());
     }
 }

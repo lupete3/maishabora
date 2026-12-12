@@ -67,6 +67,7 @@ class FicheClientService
             'vierge' => false,
             'valeurs' => [
                 'date' => now()->format('d/m/Y'),
+                'photo' => $this->photo($member->photo_profil),
                 'nom' => trim(implode(' ', array_filter([$member->name, $member->postnom, $member->prenom]))),
                 'code' => $member->code,
                 'naissance' => $member->date_naissance ? \Carbon\Carbon::parse($member->date_naissance)->format('d/m/Y') : null,
@@ -96,6 +97,18 @@ class FicheClientService
             'cases' => $cases,
             'autres' => array_filter($autres),
         ];
+    }
+
+    /** Adresse publique de la photo du membre, seulement si le fichier existe encore. */
+    private function photo(?string $chemin): ?string
+    {
+        if (! $chemin) {
+            return null;
+        }
+
+        return \Illuminate\Support\Facades\Storage::disk('public')->exists($chemin)
+            ? \Illuminate\Support\Facades\Storage::url($chemin)
+            : null;
     }
 
     /**

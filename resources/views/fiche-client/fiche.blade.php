@@ -28,14 +28,17 @@
         .actions button.principal { background: #b87710; color: #fff; }
 
         .entete { display: flex; align-items: center; border-bottom: 2px solid #c98a2b; padding-bottom: 4px; margin-bottom: 6px; }
-        .entete img { height: 15mm; }
+        .entete .logo { height: 15mm; width: 24mm; object-fit: contain; object-position: left center; }
+        .entete .cote { width: 24mm; display: flex; justify-content: flex-end; }
+        .entete .photo { width: 20mm; height: 24mm; border: 1px solid #333; display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 8.5px; color: #777; text-align: center; }
+        .entete .photo img { width: 100%; height: 100%; object-fit: cover; }
         .entete .titre { flex: 1; text-align: center; }
         .entete h1 { margin: 0; font-size: 17px; letter-spacing: .3px; }
         .entete .date { margin-top: 2px; font-size: 11px; }
 
         h2 { font-size: 11px; margin: 6px 0 1px 4mm; }
         table.grille { width: 100%; border-collapse: collapse; table-layout: fixed; }
-        table.grille td { border: 1px solid #333; padding: 2px 4px; height: 6.8mm; vertical-align: middle; overflow: hidden; overflow-wrap: anywhere; }
+        table.grille td { border: 1px solid #333; padding: 2px 4px; height: 6.4mm; vertical-align: middle; overflow: hidden; overflow-wrap: anywhere; }
         td.lib { width: 30mm; font-weight: 600; }
         td.sous { font-weight: 600; white-space: nowrap; }
         .val { font-family: "Segoe Print", "Comic Sans MS", cursive; font-size: 11px; color: #123c8c; }
@@ -69,12 +72,23 @@
 
 <div class="page">
     <div class="entete">
-        <img src="{{ asset('assets/img/logo.jpg') }}" alt="Logo">
+        <img class="logo" src="{{ asset('assets/img/logo.jpg') }}" alt="Logo">
         <div class="titre">
             <h1>FICHE CLIENT - {{ $nomEntreprise }}</h1>
             <div class="date">Date : <span class="val">{{ $v('date') ?? '........ / ........ / ................' }}</span></div>
         </div>
-        <div style="width:15mm"></div>
+        <div class="cote">
+            @unless ($fiche['vierge'])
+                {{-- Photo du membre, ou cadre vide pour en coller une --}}
+                <div class="photo">
+                    @if ($v('photo'))
+                        <img src="{{ $v('photo') }}" alt="Photo du membre">
+                    @else
+                        Photo
+                    @endif
+                </div>
+            @endunless
+        </div>
     </div>
 
     <h2>1. Infos de Base</h2>
