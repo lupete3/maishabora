@@ -17,7 +17,7 @@ class ReceiptController extends Controller
         $member = $transaction->account->user;
         $agent = User::find(Auth::id());
 
-        $data = compact('transaction', 'member', 'agent');
+        $data = compact('transaction', 'member', 'agent') + ['exemplaires' => [null], 'qrCodeDataUri' => ''];
 
         $pdf = Pdf::loadView('receipts.receipt', $data);
 
@@ -38,7 +38,9 @@ class ReceiptController extends Controller
         // Générer le QR code en base64
 
 
-        return view('receipts.receipt', compact('transaction', 'agent', 'member', 'qrCodeDataUri'));
+        $exemplaires = $this->exemplaires();
+
+        return view('receipts.receipt', compact('transaction', 'agent', 'member', 'qrCodeDataUri', 'exemplaires'));
 
     }
 
@@ -58,7 +60,8 @@ class ReceiptController extends Controller
 
         // return view('receipts.receipt', compact('transaction','agent', 'member', 'qrCodeDataUri'));
 
-        $data = compact('transaction', 'agent', 'member', 'qrCodeDataUri');
+        $exemplaires = $this->exemplaires();
+        $data = compact('transaction', 'agent', 'member', 'qrCodeDataUri', 'exemplaires');
 
         $pdf = Pdf::loadView('receipts.receipt_pos', $data);
 
@@ -66,7 +69,16 @@ class ReceiptController extends Controller
 
     }
 
+    /**
+     * Exemplaires imprimés en un seul envoi : l'original (agence) puis le duplicata (client).
+     * « ?exemplaires=1 » n'imprime qu'un ticket, sans mention, comme avant (réimpression).
+     */
+    private function exemplaires(): array
+    {
+        if ((int) request('exemplaires') === 1) {
+            return [null];
+        }
 
-
-
+        return ['ORIGINAL - Exemplaire agence', 'DUPLICATA - Exemplaire client'];
+    }
 }
