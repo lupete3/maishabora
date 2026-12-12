@@ -39,11 +39,18 @@ class MemberTransactionReportController extends Controller
         return $pdf->stream("rapport_transactions_{$member->id}_" . now()->format('Ymd_His') . ".pdf");
     }
 
-    public function print($id)
+    /** Fiche client remplie, au format du formulaire papier (A4, une page). */
+    public function print($id, \App\Services\FicheClientService $fiches)
     {
         $member = User::findOrFail($id);
 
-        return view('livewire.members.fiche-member', compact('member'));
+        return view('fiche-client.fiche', ['member' => $member, 'fiche' => $fiches->donnees($member)]);
+    }
+
+    /** Fiche client vierge, à imprimer et faire compléter par le client. */
+    public function blank(\App\Services\FicheClientService $fiches)
+    {
+        return view('fiche-client.fiche', ['member' => null, 'fiche' => $fiches->donnees(null)]);
     }
 
     /**

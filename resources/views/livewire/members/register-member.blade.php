@@ -3,7 +3,12 @@
 
     @include('livewire.members.add-member')
 
-    <h3>Gestion des clients</h3>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <h3 class="mb-0">Gestion des clients</h3>
+        <a href="{{ route('member.fiche-vierge') }}" target="_blank" class="btn btn-outline-primary btn-sm">
+            <i class="bx bx-printer me-1"></i> Fiche client vierge
+        </a>
+    </div>
 
     <!-- resources/views/livewire/view-registered-members.blade.php -->
     <div class="table-wrapper">
