@@ -14,8 +14,6 @@
 
             body {
                 margin: 0;
-                /* Marge gauche : la tête d'impression ne couvre pas le bord du papier (58 mm) */
-                padding: 0 2mm 0 4mm;
                 font-family: 'Courier New', monospace;
                 font-size: 12px;
             }
@@ -25,11 +23,13 @@
             }
         }
 
+        /* Marge gauche : la tête d'impression ne couvre pas le bord du papier (58 mm).
+           Cette règle vient après le bloc @media print : c'est elle qui fixe largeur et marges. */
         body {
-            width: 50mm;
+            width: 47mm;
             margin: 0;
             font-family: monospace, 'Courier New';
-            padding: 1px;
+            padding: 0 2mm 0 7mm;
             line-height: 1;
         }
 
