@@ -24,3 +24,6 @@ Pour que la mention ne fasse pas déborder le ticket, quelques marges du ticket 
 
 ## Tests
 `ReceiptDuplicataTest` : original puis duplicata (PC), deux tickets complets avec la même référence et le même montant, une seule séparation ; POS = exactement deux fois les pages d'un ticket ; `?exemplaires=1` = un ticket sans mention, en PC comme en POS.
+
+## Marge gauche du reçu PC (12/12/2026)
+Le reçu PC était coupé à gauche à l'impression : la page n'avait aucune marge (`margin: -1px`, `padding: 0`), alors que la tête d'impression d'une imprimante 58 mm ne couvre pas le bord du papier. À l'impression, le ticket a maintenant 4 mm de marge à gauche et 2 mm à droite (largeur du contenu inchangée : 50 mm, soit 56 mm au total). Si le texte est encore trop près du bord, augmenter la valeur `4mm` dans `resources/views/receipts/receipt.blade.php`.
