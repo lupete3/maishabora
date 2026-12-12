@@ -79,8 +79,14 @@ Route::middleware(['auth', 'check.status', 'auth.session', 'permission:afficher-
 Route::middleware(['auth', 'check.status', 'auth.session'])->group(function () {
     Route::get('/membre/{id}/export-transactions', [MemberTransactionReportController::class, 'generate'])
         ->name('member.transactions.export');
+});
+
+// Fiche client imprimable (format du formulaire papier) : remplie et vierge
+Route::middleware(['auth', 'check.status', 'auth.session', 'permission:afficher-client'])->group(function () {
     Route::get('/membre/{id}/fiche-client', [MemberTransactionReportController::class, 'print'])
         ->name('member.print');
+    Route::get('/fiche-client-vierge', [MemberTransactionReportController::class, 'blank'])
+        ->name('member.fiche-vierge');
 });
 
 Route::middleware(['auth', 'check.status', 'auth.session', 'permission:depot-compte-membre'])->group(function () {

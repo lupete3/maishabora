@@ -150,7 +150,7 @@
                         </div>
                         @endif
                         <div class="flex items-center gap-3">
-                            <a href="{{ route('member.print', $member->id) }}" wire:navigate
+                            <a href="{{ route('member.print', $member->id) }}" target="_blank"
                                 class="btn btn-primary btn-sm"> Imprimer Fiche Client</a>
                             @can('modifier-visible-compte')
                                 <button wire:click="toggleVisibleAccount({{ $member->id }})"
