@@ -84,14 +84,14 @@
             </li>
         @endcan
 
-        @can('afficher-objectifs')
+        @canany(['afficher-objectifs', 'voir-mes-objectifs'])
             <li class="menu-item @if (request()->routeIs('objectifs.*')) active @endif">
                 <a href="{{ route('objectifs.suivi') }}" class="menu-link">
                     <i class="menu-icon tf-icons bx bx-target-lock"></i>
-                    <div data-i18n="Analytics">Objectifs & Performances</div>
+                    <div data-i18n="Analytics">{{ auth()->user()->can('afficher-objectifs') ? 'Objectifs & Performances' : 'Mes objectifs' }}</div>
                 </a>
             </li>
-        @endcan
+        @endcanany
 
         @can('gerer-comptes-agents')
             <li class="menu-item @if (request()->routeIs('agent-accounts.*')) active @endif">
@@ -190,14 +190,14 @@
         @can('afficher-rapport-stock-carnets')
             <li class="menu-item"><a href="{{ route('card-stock.report') }}" class="menu-link"><i class="menu-icon tf-icons bx bx-bar-chart"></i><div>Rapport du stock des carnets</div></a></li>
         @endcan
-        @can('voir-carnets-non-renouveles')
+        @canany(['voir-carnets-non-renouveles', 'voir-mes-carnets-non-renouveles'])
             <li class="menu-item @if (request()->routeIs('carnets.non-renouveles*')) active @endif">
                 <a href="{{ route('carnets.non-renouveles') }}" class="menu-link">
                     <i class="menu-icon tf-icons bx bx-revision"></i>
-                    <div>Carnets non renouvelés</div>
+                    <div>{{ auth()->user()->can('voir-carnets-non-renouveles') ? 'Carnets non renouvelés' : 'Mes carnets à relancer' }}</div>
                 </a>
             </li>
-        @endcan
+        @endcanany
         @can('gerer-inventaire-carnets')
             <li class="menu-item @if (request()->routeIs('card-inventories.*')) active @endif">
                 <a href="{{ route('card-inventories.index') }}" class="menu-link">

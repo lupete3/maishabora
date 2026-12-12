@@ -152,3 +152,18 @@ Ensuite, vider les caches :
 ```bash
 php artisan optimize:clear
 ```
+
+## Vue personnelle des agents (12/12/2026)
+
+Les agents (rôles **Receptionniste** et **Recouvreur**) voient **leurs propres** objectifs sur `/objectifs`.
+
+- **Permission** : `voir-mes-objectifs`, ajoutée par la migration additive `2026_12_12_100000_add_agent_own_view_permissions.php`. `afficher-objectifs` garde son sens « voir tout » ; la fixation des objectifs reste réservée à `gerer-objectifs`.
+- **Agent imposé côté serveur** (`ObjectifsSuivi::imposerAgent()`), au chargement, à chaque rendu et dans `voirAgent()` : changer `?agentId=` ou `?vue=` dans l'adresse, ou appeler une action Livewire, ne montre jamais un collègue.
+- **Ce que voit l'agent** :
+  - ses objectifs de la période, mêmes cartes et couleurs que la gérance ;
+  - son **rang** (« 2e sur 8 »), calculé sur le score moyen, **sans le nom des collègues** ;
+  - **« À quoi me concentrer »** : jusqu'à 3 objectifs à atteindre en retard ou en vigilance (les plafonds sont exclus), du plus en retard au moins en retard, avec le reste à faire et, pour un indicateur de flux, le rythme par jour sur les jours restants (aujourd'hui compris) ;
+  - un message si aucun objectif ne lui est assigné.
+- **Non envoyé à la vue** en vue personnelle : le classement des agents et les objectifs de l'entreprise.
+- **Menu** : « Mes objectifs » pour l'agent, « Objectifs & Performances » pour la gérance.
+- **Tests** (`ObjectifsVuePersonnelleTest`) : adresse et action modifiées ignorées, rang et priorités (26 000 restants sur 17 jours = 1 529,41 par jour), agent sans objectif, gérance inchangée, refus sans permission.
