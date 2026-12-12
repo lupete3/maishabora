@@ -2,11 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Exports\CardRenewalExport;
+use App\Http\Controllers\CardRenewalController;
+use App\Models\User;
 use App\Services\CardRenewalService;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Maatwebsite\Excel\Facades\Excel;
 use Tests\TestCase;
 
 /**
@@ -16,6 +21,7 @@ use Tests\TestCase;
  */
 class CardRenewalServiceTest extends TestCase
 {
+    private const PERMISSION_TOUT = 'voir-carnets-non-renouveles';
     private CardRenewalService $service;
 
     private array $mars;
@@ -106,6 +112,18 @@ class CardRenewalServiceTest extends TestCase
         $this->mars = ['start' => Carbon::parse('2026-03-01')->startOfDay(), 'end' => Carbon::parse('2026-03-31')->endOfDay()];
     }
 
+    /** Tables de permissions + vraie migration « mes données » (rôles Receptionniste et Recouvreur). */
+    private function permissions(): void
+    {
+        (require database_path('migrations/2025_06_29_094036_create_permission_tables.php'))->up();
+        foreach (['Admin', 'Receptionniste', 'Recouvreur'] as $role) {
+            DB::table('roles')->insert(['name' => $role, 'guard_name' => 'web', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        (require database_path('migrations/2026_12_12_100000_add_agent_own_view_permissions.php'))->up();
+        \Spatie\Permission\Models\Permission::findOrCreate(self::PERMISSION_TOUT, 'web');
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
     protected function tearDown(): void
     {
         Carbon::setTestNow();
@@ -176,5 +194,45 @@ class CardRenewalServiceTest extends TestCase
         $this->assertSame([11], $this->service->retraits($this->mars, ['devise' => 'USD'])->pluck('id')->all());
         $this->assertSame([13], $this->service->retraits($this->mars, ['type' => 'simple'])->pluck('id')->all());
         $this->assertCount(8, $this->service->retraits($this->mars, ['type' => 'tous']));
+    }
+
+    /** Données envoyées à la vue par la page, pour l'utilisateur connecté et l'adresse donnée. */
+    private function page(array $query): array
+    {
+        return app(CardRenewalController::class)->index(Request::create('/carnets-non-renouveles', 'GET', $query))->getData();
+    }
+
+    public function test_un_agent_ne_voit_que_ses_propres_carnets_meme_en_changeant_l_adresse(): void
+    {
+        $this->permissions();
+        User::find(2)->assignRole('Recouvreur');
+        $this->actingAs(User::find(2)); // Agent B : seulement « voir-mes-carnets-non-renouveles »
+
+        $data = $this->page(['periode' => 'month', 'ref' => '2026-03-15', 'devise' => 'CDF', 'agent_id' => 1]);
+
+        $this->assertTrue($data['personnel']);
+        $this->assertSame(2, $data['filtres']['agent_id']);                        // agent imposé
+        $this->assertSame([13], $data['clients']->pluck('member_id')->all());      // David, client de B
+        $this->assertSame([], $data['agents']);                                          // pas de tableau par agent
+        $this->assertTrue($data['agentOptions']->isEmpty());                        // pas de filtre agent
+
+        // L'export suit la même règle
+        Excel::fake();
+        app(CardRenewalController::class)->export(Request::create('/', 'GET', ['periode' => 'month', 'ref' => '2026-03-15', 'devise' => 'CDF', 'agent_id' => 1]));
+        Excel::assertDownloaded('carnets-non-renouveles_2026-03-01_2026-03-31.xlsx',
+            fn (CardRenewalExport $export) => $export->collection()->count() === 1);
+    }
+
+    public function test_la_gerance_voit_tous_les_agents_et_peut_filtrer(): void
+    {
+        $this->permissions();
+        User::find(2)->givePermissionTo('voir-carnets-non-renouveles');
+        $this->actingAs(User::find(2));
+
+        $data = $this->page(['periode' => 'month', 'ref' => '2026-03-15', 'devise' => 'CDF', 'agent_id' => 1]);
+
+        $this->assertFalse($data['personnel']);
+        $this->assertSame([10, 14], $data['clients']->pluck('member_id')->all()); // clients de l'agent A
+        $this->assertNotEmpty($data['agents']);
     }
 }

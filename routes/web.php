@@ -99,7 +99,7 @@ Route::middleware(['auth', 'check.status', 'auth.session', 'permission:afficher-
 });
 
 // Module Objectifs (interface dédiée, séparée de la caisse agents)
-Route::middleware(['auth', 'check.status', 'auth.session', 'permission:afficher-objectifs'])->group(function () {
+Route::middleware(['auth', 'check.status', 'auth.session', 'permission:afficher-objectifs|voir-mes-objectifs'])->group(function () {
     Route::get('/objectifs', [ObjectifController::class, 'suivi'])->name('objectifs.suivi');
 });
 
@@ -402,7 +402,7 @@ Route::fallback(function () {
 require __DIR__ . '/auth.php';
 
 // Carnets retirés et non renouvelés : clients à relancer (+ export Excel)
-Route::middleware(['auth', 'check.status', 'auth.session', 'permission:voir-carnets-non-renouveles'])->group(function () {
+Route::middleware(['auth', 'check.status', 'auth.session', 'permission:voir-carnets-non-renouveles|voir-mes-carnets-non-renouveles'])->group(function () {
     Route::get('/carnets-non-renouveles', [\App\Http\Controllers\CardRenewalController::class, 'index'])->name('carnets.non-renouveles');
     Route::get('/carnets-non-renouveles/export', [\App\Http\Controllers\CardRenewalController::class, 'export'])->name('carnets.non-renouveles.export');
 });

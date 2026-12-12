@@ -7,12 +7,17 @@ use App\Services\CardRenewalService;
 use App\Services\DecisionDashboardService;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * Carnets non renouvelés (/carnets-non-renouveles) : clients qui ont retiré leur carnet
  * sans en reprendre un, pour les relancer. Export Excel avec les mêmes filtres.
+ *
+ * Vue personnelle : un utilisateur qui a seulement « voir-mes-carnets-non-renouveles »
+ * (Receptionniste, Recouvreur) voit uniquement les carnets dont il est l'agent. L'agent est
+ * imposé côté serveur, pour la page comme pour l'export : ?agent_id= dans l'adresse est ignoré.
  */
 class CardRenewalController extends Controller
 {
@@ -41,9 +46,10 @@ class CardRenewalController extends Controller
                 'suivante' => $periode['end']->lt(now()) ? $this->periodes->referenceVoisine($periode, 1) : null,
             ],
             'resume' => $this->carnets->resume($retraits, $aRelancer),
-            'agents' => $this->carnets->parAgent($retraits, $aRelancer),
+            'agents' => $this->vuePersonnelle() ? [] : $this->carnets->parAgent($retraits, $aRelancer),
             'clients' => $clients,
-            'agentOptions' => $this->agentOptions(),
+            'agentOptions' => $this->vuePersonnelle() ? collect() : $this->agentOptions(),
+            'personnel' => $this->vuePersonnelle(),
         ]);
     }
 
@@ -67,7 +73,7 @@ class CardRenewalController extends Controller
             'ref' => $request->query('ref'),
             'du' => $request->query('du'),
             'au' => $request->query('au'),
-            'agent_id' => $request->integer('agent_id') ?: null,
+            'agent_id' => $this->vuePersonnelle() ? (int) Auth::id() : ($request->integer('agent_id') ?: null),
             'devise' => in_array($request->query('devise'), ['CDF', 'USD'], true) ? $request->query('devise') : null,
             'type' => array_key_exists((string) $request->query('type'), CardRenewalService::TYPES) ? $request->query('type') : 'epargne',
             'retard_min' => max(0, min(3650, $request->integer('retard_min'))),
@@ -75,6 +81,12 @@ class CardRenewalController extends Controller
         ];
 
         return [$filtres, $this->periodes->periode($filtres['periode'], $filtres['ref'], $filtres['du'], $filtres['au'])];
+    }
+
+    /** Vrai si l'utilisateur ne voit que ses propres carnets. */
+    private function vuePersonnelle(): bool
+    {
+        return ! Auth::user()->can('voir-carnets-non-renouveles');
     }
 
     /** Agents inscrits sur au moins un carnet. */

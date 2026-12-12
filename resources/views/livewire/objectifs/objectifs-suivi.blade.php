@@ -9,7 +9,7 @@
     <div class="card mb-4">
         <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
-                <h4 class="mb-1"><i class="bx bx-target-lock me-1"></i> Suivi des objectifs</h4>
+                <h4 class="mb-1"><i class="bx bx-target-lock me-1"></i> {{ $personnel ? 'Mes objectifs' : 'Suivi des objectifs' }}</h4>
                 <div class="text-muted">
                     {{ $periodLabel }} · du {{ $start->format('d/m/Y') }} au {{ $end->format('d/m/Y') }}
                     · temps écoulé : <strong>{{ $tempsEcoule }} %</strong>
@@ -36,7 +36,8 @@
         </div>
     </div>
 
-    {{-- Onglets --}}
+    {{-- Onglets (absents en vue personnelle : l'agent ne voit que ses objectifs) --}}
+    @unless ($personnel)
     <ul class="nav nav-pills mb-3">
         <li class="nav-item">
             <button class="nav-link @if ($vue === 'global') active @endif" wire:click="$set('vue', 'global')">
@@ -49,6 +50,7 @@
             </button>
         </li>
     </ul>
+    @endunless
 
     <div wire:loading.delay class="text-muted small mb-2"><span class="spinner-border spinner-border-sm"></span> Calcul en cours…</div>
 
@@ -90,8 +92,15 @@
             <div class="card mb-4">
                 <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div>
-                        <button class="btn btn-sm btn-outline-secondary me-2" wire:click="voirAgent(null)"><i class="bx bx-arrow-back"></i> Classement</button>
+                        @unless ($personnel)
+                            <button class="btn btn-sm btn-outline-secondary me-2" wire:click="voirAgent(null)"><i class="bx bx-arrow-back"></i> Classement</button>
+                        @endunless
                         <span class="fw-bold">{{ $agentDetail['info']['nom'] }}</span>
+                        @if ($monRang)
+                            <span class="badge bg-label-primary ms-1" title="Classement par score moyen, parmi les agents qui ont des objectifs sur cette période">
+                                <i class="bx bx-trophy"></i> {{ $monRang['position'] }}{{ $monRang['position'] === 1 ? 'er' : 'e' }} sur {{ $monRang['total'] }}
+                            </span>
+                        @endif
                     </div>
                     <div>
                         <span class="badge bg-label-success">{{ $agentDetail['info']['ok'] }} dans les temps</span>
@@ -101,6 +110,34 @@
                     </div>
                 </div>
             </div>
+            @if ($personnel)
+                {{-- À quoi me concentrer --}}
+                <div class="card mb-4 border-start border-3 {{ empty($priorites) ? 'border-success' : 'border-warning' }}">
+                    <div class="card-header fw-bold"><i class="bx bx-bullseye me-1"></i> À quoi me concentrer</div>
+                    <div class="card-body">
+                        @if (empty($priorites))
+                            <p class="mb-0 text-success"><i class="bx bx-check-circle me-1"></i> Tous vos objectifs sont dans les temps. Continuez ainsi.</p>
+                        @else
+                            <ul class="list-unstyled mb-0">
+                                @foreach ($priorites as $p)
+                                    @php $fmt = fn ($v) => \App\Services\ObjectifProgressService::formater((float) $v, $p['def'], $p['objectif']->currency); @endphp
+                                    <li class="mb-2">
+                                        <span class="badge bg-label-{{ $p['statut'] }} me-1">{{ $p['statut_label'] }}</span>
+                                        <strong>{{ $p['def']['label'] }}</strong>
+                                        @if ($p['objectif']->currency) <span class="badge bg-label-dark">{{ $p['objectif']->currency }}</span> @endif
+                                        : il reste <strong>{{ $fmt($p['reste']) }}</strong>
+                                        @if ($p['par_jour'] !== null)
+                                            , soit environ <strong>{{ $fmt($p['par_jour']) }} par jour</strong>
+                                            pendant les {{ $p['jours_restants'] }} jour(s) restant(s)
+                                        @endif
+                                        .
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </div>
+                </div>
+            @endif
             <div class="objectifs-grille">
                 @foreach ($agentDetail['groupes'] as $groupe => $lignes)
                     <div class="objectifs-bloc">
@@ -118,6 +155,8 @@
                     </div>
                 @endforeach
             </div>
+        @elseif ($personnel)
+            <div class="alert alert-info">Aucun objectif ne vous est assigné pour cette période. Rapprochez-vous de la gérance.</div>
         @elseif ($classement->isEmpty())
             <div class="alert alert-info">Aucun objectif par agent n'est fixé pour cette période.</div>
         @else

@@ -13,7 +13,7 @@
 <div class="container-xxl flex-grow-1 container-p-y">
     <div class="d-flex flex-column flex-md-row justify-content-between gap-2 mb-3">
         <div>
-            <h4 class="fw-bold mb-1"><i class="bx bx-revision me-1"></i> Carnets non renouvelés</h4>
+            <h4 class="fw-bold mb-1"><i class="bx bx-revision me-1"></i> {{ $personnel ? 'Mes carnets à relancer' : 'Carnets non renouvelés' }}</h4>
             <p class="text-muted mb-0">Clients qui ont retiré leur carnet sans en reprendre un : à relancer.</p>
         </div>
         <div>
@@ -47,6 +47,7 @@
                 <label class="form-label mb-1" for="f-au">Au</label>
                 <input type="date" id="f-au" name="au" class="form-control form-control-sm" value="{{ $periode['end']->toDateString() }}">
             </div>
+            @unless ($personnel)
             <div class="col-12 col-md-3">
                 <label class="form-label mb-1" for="f-agent">Agent collecteur</label>
                 <select id="f-agent" name="agent_id" class="form-select form-select-sm">
@@ -58,6 +59,7 @@
                     @endforeach
                 </select>
             </div>
+            @endunless
             <div class="col-4 col-md-2 col-xl-1">
                 <label class="form-label mb-1" for="f-devise">Devise</label>
                 <select id="f-devise" name="devise" class="form-select form-select-sm">
@@ -197,7 +199,8 @@
             </div>
         </div>
 
-        {{-- Par agent --}}
+        {{-- Par agent (absent en vue personnelle) --}}
+        @unless ($personnel)
         <div class="col-12">
             <div class="card h-100">
                 <div class="card-header fw-bold">Renouvellement par agent</div>
@@ -234,6 +237,7 @@
                 <div class="card-footer small text-muted">Du taux le plus faible au plus élevé. Cliquez sur un agent pour filtrer sa liste.</div>
             </div>
         </div>
+        @endunless
     </div>
 </div>
 

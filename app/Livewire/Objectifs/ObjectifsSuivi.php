@@ -6,6 +6,7 @@ use App\Models\Objectif;
 use App\Services\ObjectifProgressService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
@@ -13,6 +14,10 @@ use Livewire\Component;
 
 /**
  * Suivi des objectifs : progression globale entreprise + classement et détail par agent.
+ *
+ * Vue personnelle : un utilisateur qui a seulement « voir-mes-objectifs » (Receptionniste, Recouvreur)
+ * voit uniquement ses propres objectifs. L'agent est imposé côté serveur à chaque rendu :
+ * changer ?agentId= ou ?vue= dans l'adresse ne donne jamais accès aux objectifs d'un collègue.
  */
 class ObjectifsSuivi extends Component
 {
@@ -30,7 +35,8 @@ class ObjectifsSuivi extends Component
 
     public function mount(): void
     {
-        Gate::authorize('afficher-objectifs');
+        abort_unless(Gate::any(['afficher-objectifs', 'voir-mes-objectifs']), 403);
+        $this->imposerAgent();
 
         if (!array_key_exists($this->periodType, config('objectifs.periodes'))) {
             $this->periodType = 'month';
@@ -78,6 +84,42 @@ class ObjectifsSuivi extends Component
     {
         $this->agentId = $id;
         $this->vue = 'agents';
+        $this->imposerAgent();
+    }
+
+    /** Vrai si l'utilisateur ne voit que ses propres objectifs. */
+    private function vuePersonnelle(): bool
+    {
+        return ! Gate::allows('afficher-objectifs');
+    }
+
+    /** En vue personnelle, force l'agent connecté, quelles que soient l'adresse et les actions. */
+    private function imposerAgent(): void
+    {
+        if ($this->vuePersonnelle()) {
+            $this->vue = 'agents';
+            $this->agentId = (int) Auth::id();
+        }
+    }
+
+    /**
+     * « À quoi me concentrer » : objectifs à atteindre (pas les plafonds) en vigilance ou en retard,
+     * du plus en retard au moins en retard, avec le reste à faire et, pour un flux, le rythme par jour.
+     */
+    private function priorites(Collection $lignes, Carbon $end): array
+    {
+        $joursRestants = now()->startOfDay()->gt($end) ? 0 : now()->startOfDay()->diffInDays($end->copy()->startOfDay()) + 1;
+
+        return $lignes
+            ->filter(fn ($l) => $l['def']['direction'] === 'up' && in_array($l['statut'], ['danger', 'warning'], true) && $l['reste'] > 0)
+            ->sortBy(fn ($l) => [$l['statut'] === 'danger' ? 0 : 1, $l['score']])
+            ->take(3)
+            ->map(fn ($l) => $l + [
+                'jours_restants' => (int) $joursRestants,
+                'par_jour' => $l['def']['nature'] === 'flux' && $joursRestants > 0 ? $l['reste'] / $joursRestants : null,
+            ])
+            ->values()
+            ->all();
     }
 
     /** Regroupe les lignes de progression par groupe d'indicateurs, dans l'ordre du catalogue. */
@@ -95,6 +137,9 @@ class ObjectifsSuivi extends Component
 
     public function render(ObjectifProgressService $service)
     {
+        $this->imposerAgent();
+        $personnel = $this->vuePersonnelle();
+
         [$start, $end, $label] = ObjectifProgressService::periode($this->periodType, $this->reference);
         $catalogue = $service->indicateurs(null, false);
 
@@ -132,6 +177,18 @@ class ObjectifsSuivi extends Component
             ];
         }
 
+        // Vue personnelle : rang sans le nom des collègues + priorités ; rien d'autre ne part vers la vue.
+        $monRang = null;
+        $priorites = [];
+        if ($personnel) {
+            if ($agentDetail) {
+                $monRang = ['position' => $classement->search(fn ($r) => $r['id'] === $this->agentId) + 1, 'total' => $classement->count()];
+                $priorites = $this->priorites($parAgent->get($this->agentId), $end);
+            }
+            $classement = collect();
+            $globales = collect();
+        }
+
         return view('livewire.objectifs.objectifs-suivi', [
             'periodes'       => config('objectifs.periodes'),
             'groupesDef'     => config('objectifs.groupes'),
@@ -144,6 +201,9 @@ class ObjectifsSuivi extends Component
             'classement'     => $classement,
             'agentDetail'    => $agentDetail,
             'canManage'      => Gate::allows('gerer-objectifs'),
+            'personnel'      => $personnel,
+            'monRang'        => $monRang,
+            'priorites'      => $priorites,
         ]);
     }
 }

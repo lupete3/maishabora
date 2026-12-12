@@ -86,3 +86,14 @@ php artisan optimize:clear
 - **Accès** : Admin et SUPER IT autorisés, Recouvreur refusé (403).
 - **Export** : 34 lignes pour mars, téléphones avec « + », montants en nombres.
 - **Navigateur** : page sur ordinateur.
+
+## Vue personnelle des agents (12/12/2026)
+
+Les agents (rôles **Receptionniste** et **Recouvreur**) peuvent voir **leurs propres** clients à relancer.
+
+- **Permission** : `voir-mes-carnets-non-renouveles`, ajoutée par la migration additive `2026_12_12_100000_add_agent_own_view_permissions.php`. La permission `voir-carnets-non-renouveles` garde son sens « voir tout » (Admin, SUPER IT).
+- **Agent imposé côté serveur** : sans la permission « voir tout », le filtre agent vaut toujours l'utilisateur connecté (`CardRenewalController::vuePersonnelle()`). Un `?agent_id=` dans l'adresse est ignoré, pour la page comme pour l'export Excel.
+- **Affichage** : titre « Mes carnets à relancer », filtre agent et tableau « Renouvellement par agent » masqués ; les compteurs et le taux de renouvellement portent sur ses seuls carnets.
+- **Menu** : « Mes carnets à relancer » pour l'agent, « Carnets non renouvelés » pour la gérance.
+- **Tests** (`CardRenewalServiceTest`) : un agent qui demande `agent_id` d'un collègue ne reçoit que ses clients, export compris ; la gérance voit tous les agents et peut filtrer.
+- Pour ouvrir la vue personnelle à un autre rôle : lui attribuer la permission dans la gestion des rôles, sans toucher au code.
