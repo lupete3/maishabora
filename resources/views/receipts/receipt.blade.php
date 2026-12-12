@@ -14,7 +14,8 @@
 
             body {
                 margin: 0;
-                padding: 0;
+                /* Marge gauche : la tête d'impression ne couvre pas le bord du papier (58 mm) */
+                padding: 0 2mm 0 4mm;
                 font-family: 'Courier New', monospace;
                 font-size: 12px;
             }
@@ -26,7 +27,7 @@
 
         body {
             width: 50mm;
-            margin: -1px;
+            margin: 0;
             font-family: monospace, 'Courier New';
             padding: 1px;
             line-height: 1;
