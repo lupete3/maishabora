@@ -86,12 +86,12 @@ class LoanFieldAnalysisForm extends Component
 
             LoanBalanceSheetDetail::updateOrCreate(
                 ['loan_application_id' => $this->loan->id],
-                array_merge($this->moneyData($this->balance), $balance, ['calculated_at' => now()])
+                array_merge($this->moneyData($this->balance, true), $balance, ['calculated_at' => now()])
             );
 
             LoanCashflowAnalysis::updateOrCreate(
                 ['loan_application_id' => $this->loan->id],
-                array_merge($this->moneyData($this->cashflow), $cashflow, ['calculated_at' => now()])
+                array_merge($this->moneyData($this->cashflow, true), $cashflow, ['calculated_at' => now()])
             );
 
             LoanCollateralProperty::updateOrCreate(
@@ -445,12 +445,25 @@ class LoanFieldAnalysisForm extends Component
         return true;
     }
 
-    protected function moneyData(array $data): array
+    /**
+     * Prépare les valeurs du formulaire pour la base.
+     * Un champ laissé vide ou vidé arrive en chaîne vide '' : MySQL (mode strict, en production)
+     * la refuse pour une colonne nombre ou date (« Incorrect decimal value: '' »). Elle devient donc
+     * NULL, ou 0 pour les tableaux dont les montants ne peuvent pas être vides ($videEnZero).
+     */
+    protected function moneyData(array $data, bool $videEnZero = false): array
     {
-        return collect($data)->map(fn ($value) => is_string($value) && is_numeric(str_replace(',', '.', $value))
-            ? $this->cleanNumber($value)
-            : $value
-        )->toArray();
+        $champsTexte = ['comments', 'household_income_source', 'household_income_periodicity'];
+
+        return collect($data)->map(function ($value, $key) use ($videEnZero, $champsTexte) {
+            if (is_string($value) && trim($value) === '') {
+                return ($videEnZero && ! in_array($key, $champsTexte, true)) ? 0 : null;
+            }
+
+            return is_string($value) && is_numeric(str_replace(',', '.', $value))
+                ? $this->cleanNumber($value)
+                : $value;
+        })->toArray();
     }
 
     protected function number(string $key): float
