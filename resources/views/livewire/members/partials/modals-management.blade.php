@@ -138,7 +138,7 @@
                     @if ($printReceiptUrlPC)
                         <div class="col-md-6">
                             <a href="{{ $printReceiptUrlPC }}" target="_blank" rel="noopener"
-                                onclick="event.preventDefault(); imprimerRecuEnDeuxEnvois(this.href)"
+                                onclick="event.preventDefault(); choisirExemplaireRecu(this.href)"
                                 class="text-decoration-none">
 
                                 <div class="card border-primary h-100 shadow-sm hover-shadow">
@@ -174,7 +174,7 @@
                     @if ($printReceiptUrlPOS)
                         <div class="col-md-6">
                             <a href="{{ $printReceiptUrlPOS }}" target="_blank" rel="noopener"
-                                onclick="event.preventDefault(); imprimerRecuEnDeuxEnvois(this.href)"
+                                onclick="event.preventDefault(); choisirExemplaireRecu(this.href)"
                                 class="text-decoration-none">
 
                                 <div class="card border-secondary h-100 shadow-sm">
