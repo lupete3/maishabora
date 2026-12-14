@@ -52,6 +52,8 @@ class PurchaseMembershipCard extends Component
     public $edit_subscription_amount;
     public $edit_agent_id;
     public $edit_card_type;
+    /** Affichage seulement : vrai si seul l'agent peut être changé (le serveur le recalcule toujours). */
+    public $edit_agent_only = false;
 
     public $finalCodeForm;
 
@@ -449,16 +451,9 @@ class PurchaseMembershipCard extends Component
             return;
         }
 
-        // Blocage si des mises ont déjà été payées
-        if ($card->contributions()->where('is_paid', true)->exists()) {
-            notyf()->error('Modification impossible : une mise a déjà été effectuée sur ce carnet.');
-            return;
-        }
-
-        if ($card->card_stock_item_id) {
-            notyf()->error('Les ventes de stock sont conservées pour traçabilité.');
-            return;
-        }
+        // Carnet avec mises payées ou vendu depuis le stock : seul l'agent collecteur peut changer
+        // (réaffectation des carnets d'un agent parti). Code, devise, prix et mise restent verrouillés.
+        $this->edit_agent_only = $this->agentSeulModifiable($card);
 
         $this->editCardId = $card->id;
         $this->edit_code = $card->code;
@@ -476,6 +471,14 @@ class PurchaseMembershipCard extends Component
     public function updateCard()
     {
         Gate::authorize('modifier-carnet', User::class);
+
+        $carnet = MembershipCard::find($this->editCardId);
+        if ($carnet && $this->agentSeulModifiable($carnet)) {
+            $this->reaffecterAgent($carnet);
+
+            return;
+        }
+
         $this->validate([
             'edit_code' => 'required|string|unique:membership_cards,code,' . $this->editCardId,
             'edit_currency' => 'required|string',
@@ -489,11 +492,6 @@ class PurchaseMembershipCard extends Component
 
         if (!$card) {
             notyf()->error('Carte introuvable.');
-            return;
-        }
-
-        if ($card->card_stock_item_id || $card->contributions()->where('is_paid', true)->exists()) {
-            notyf()->error('Modification interdite pour ce carnet.');
             return;
         }
 
@@ -520,9 +518,45 @@ class PurchaseMembershipCard extends Component
         );
 
         $this->editModal = false;
-        $this->reset(['editCardId', 'edit_code', 'edit_currency', 'edit_price_currency', 'edit_price', 'edit_subscription_amount', 'edit_agent_id', 'edit_card_type']);
+        $this->reset(['editCardId', 'edit_code', 'edit_currency', 'edit_price_currency', 'edit_price', 'edit_subscription_amount', 'edit_agent_id', 'edit_card_type', 'edit_agent_only']);
         $this->dispatch('$refresh');
         notyf()->success('Carte modifiée avec succès.');
+    }
+
+    /** Vrai si le carnet a des mises payées ou vient du stock : seul l'agent collecteur peut alors changer. */
+    private function agentSeulModifiable(MembershipCard $card): bool
+    {
+        return (bool) $card->card_stock_item_id || $card->contributions()->where('is_paid', true)->exists();
+    }
+
+    /**
+     * Réaffecte le carnet à un autre agent collecteur, sans toucher au reste
+     * (code, devise, prix, mises, transactions passées). Trace : ancien et nouvel agent.
+     */
+    private function reaffecterAgent(MembershipCard $card): void
+    {
+        $this->validate(['edit_agent_id' => 'required|exists:users,id'], [
+            'edit_agent_id.required' => 'Choisissez le nouvel agent collecteur.',
+        ]);
+
+        $ancien = $card->agent;
+        $nouveau = User::find($this->edit_agent_id);
+
+        if ((int) $card->user_id !== (int) $nouveau->id) {
+            $card->update(['user_id' => $nouveau->id]);
+
+            UserLogHelper::log_user_activity(
+                action: 'reaffectation_agent_carnet',
+                description: "Carnet #{$card->id} ({$card->code}) du membre {$card->member?->name} : agent "
+                    . ($ancien ? trim("{$ancien->name} {$ancien->postnom}") . " (#{$ancien->id})" : 'aucun')
+                    . ' → ' . trim("{$nouveau->name} {$nouveau->postnom}") . " (#{$nouveau->id})"
+            );
+        }
+
+        $this->editModal = false;
+        $this->reset(['editCardId', 'edit_code', 'edit_currency', 'edit_price_currency', 'edit_price', 'edit_subscription_amount', 'edit_agent_id', 'edit_card_type', 'edit_agent_only']);
+        $this->dispatch('$refresh');
+        notyf()->success('Agent collecteur du carnet modifié.');
     }
 
     public function desactivateorActivateMembershipCard($cardId, $action)
