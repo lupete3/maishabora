@@ -172,6 +172,46 @@
             });
         }
 
+        /**
+         * Reçu de transaction : l'agent choisit l'exemplaire à imprimer, l'original (agence) ou le
+         * duplicata (client). Chaque choix est une impression séparée, que l'imprimante coupe.
+         */
+        function choisirExemplaireRecu(url) {
+            // Fenêtre simple, sans bibliothèque : SweetAlert (Swal) n'est pas toujours chargé
+            // sur le serveur (fichier compilé par Vite absent ou ancien), le bouton ne répondait plus.
+            const avec = (exemplaire) => url + (url.includes('?') ? '&' : '?') + 'exemplaire=' + exemplaire;
+
+            document.getElementById('choix-exemplaire-recu')?.remove();
+            const fond = document.createElement('div');
+            fond.id = 'choix-exemplaire-recu';
+            fond.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20000;display:flex;align-items:center;justify-content:center;padding:16px';
+            fond.innerHTML =
+                '<div style="background:#fff;border-radius:10px;max-width:380px;width:100%;padding:22px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25)">' +
+                '<h5 style="margin:0 0 6px">Imprimer le reçu</h5>' +
+                '<p style="margin:0 0 18px;color:#666">Quel exemplaire voulez-vous imprimer ?</p>' +
+                '<div style="display:flex;flex-direction:column;gap:8px">' +
+                '<button type="button" data-ex="original" class="btn btn-primary">Original (agence)</button>' +
+                '<button type="button" data-ex="duplicata" class="btn btn-success">Duplicata (client)</button>' +
+                '<button type="button" data-ex="" class="btn btn-outline-secondary">Fermer</button>' +
+                '</div></div>';
+
+            fond.addEventListener('click', function (e) {
+                const bouton = e.target.closest('button');
+                if (!bouton && e.target !== fond) {
+                    return;
+                }
+                fond.remove();
+                if (bouton && bouton.dataset.ex) {
+                    printFacture(avec(bouton.dataset.ex));
+                }
+            });
+            document.body.appendChild(fond);
+        }
+
+        window.addEventListener('recu-choix-exemplaire', function (event) {
+            choisirExemplaireRecu(event.detail.url);
+        });
+
         window.addEventListener('facture-validee', function (event) {
             const url = event.detail.url;
             printFacture(url);
