@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
- * Reçus de transaction de la page membre : l'original (agence) et le duplicata (client)
- * sortent en un seul envoi d'impression, au format PC (page web) comme POS (PDF de 2 pages).
+ * Reçus de transaction de la page membre : l'original (agence) et le duplicata (client).
+ * L'application les imprime en deux envois (?exemplaire=original puis ?exemplaire=duplicata) ;
+ * sans paramètre, les deux tickets restent disponibles en un seul envoi.
  * « ?exemplaires=1 » garde l'ancien comportement : un seul ticket, sans mention.
  */
 class ReceiptDuplicataTest extends TestCase
@@ -105,5 +106,30 @@ class ReceiptDuplicataTest extends TestCase
 
         $pdf = app(ReceiptController::class)->generatePos(77)->getContent();
         $this->assertSame(1, preg_match_all('#/Type\s*/Page[^s]#', $pdf));
+    }
+
+    public function test_deux_envois_un_exemplaire_par_impression(): void
+    {
+        request()->merge(['exemplaire' => 'original']);
+        $html = app(ReceiptController::class)->generate(77)->render();
+        $this->assertSame(1, substr_count($html, 'REÇU DE TRANSACTION'));
+        $this->assertStringContainsString('ORIGINAL - Exemplaire agence', $html);
+        $this->assertStringNotContainsString('DUPLICATA', $html);
+        // Ouverte seule dans un onglet, la page enchaîne sur le duplicata
+        $this->assertStringContainsString('exemplaire=duplicata', $html);
+        $pdfOriginal = app(ReceiptController::class)->generatePos(77)->getContent();
+
+        request()->merge(['exemplaire' => 'duplicata']);
+        $html = app(ReceiptController::class)->generate(77)->render();
+        $this->assertSame(1, substr_count($html, 'REÇU DE TRANSACTION'));
+        $this->assertStringContainsString('DUPLICATA - Exemplaire client', $html);
+        $this->assertStringNotContainsString('ORIGINAL', $html);
+        $this->assertStringNotContainsString('exemplaire=duplicata', $html); // dernière impression
+
+        // POS : chaque envoi est un PDF d'un seul ticket
+        request()->merge(['exemplaire' => null, 'exemplaires' => 1]);
+        $simple = app(ReceiptController::class)->generatePos(77)->getContent();
+        $pages = fn (string $pdf) => preg_match_all('#/Type\s*/Page[^s]#', $pdf);
+        $this->assertSame($pages($simple), $pages($pdfOriginal));
     }
 }
