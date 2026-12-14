@@ -248,6 +248,11 @@
                                                 Modifier
                                             </button>
                                             @else
+                                                {{-- Carnet vendu depuis le stock : seul l'agent collecteur peut être changé --}}
+                                                <button wire:click="editCard({{ $card->id }})" class="btn btn-outline-primary btn-sm"
+                                                    title="Changer l'agent collecteur">
+                                                    Agent
+                                                </button>
                                                 @canany(['afficher-stock-carnets','afficher-rapport-stock-carnets'])
                                                 <a class="btn btn-outline-primary btn-sm" href="{{ route('card-stock.show', $card->card_stock_item_id) }}">Traçabilité</a>
                                                 @endcanany

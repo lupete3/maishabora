@@ -16,6 +16,20 @@
                         <button type="button" class="btn-close" wire:click="$set('editModal', false)"></button>
                     </div>
                     <div class="modal-body">
+                        @if ($edit_agent_only)
+                            {{-- Carnet avec mises payées ou vendu depuis le stock : seul l'agent peut changer --}}
+                            <div class="alert alert-info py-2 small">
+                                Ce carnet a déjà des mises ou provient du stock : seul l'<strong>agent collecteur</strong> peut être changé.
+                                Le code, la devise, le prix et la mise restent inchangés.
+                            </div>
+                            <ul class="list-unstyled small mb-3">
+                                <li><strong>Code :</strong> {{ $edit_code }}</li>
+                                <li><strong>Devise :</strong> {{ $edit_currency }}</li>
+                                @if ($edit_card_type === 'epargne')
+                                    <li><strong>Mise quotidienne :</strong> {{ number_format((float) $edit_subscription_amount, 2, ',', ' ') }} {{ $edit_currency }}</li>
+                                @endif
+                            </ul>
+                        @else
                         <div class="mb-3">
                             <label>Code</label>
                             <input type="text" wire:model="edit_code" class="form-control">
@@ -56,11 +70,12 @@
                                 </small>
                             </div>
                         @endif
+                        @endif
 
                         <div class="mb-3">
-                            <label>Agent</label>
+                            <label>{{ $edit_agent_only ? 'Nouvel agent collecteur' : 'Agent' }}</label>
                             <select wire:model="edit_agent_id" class="form-select">
-                                <option value="">-- Aucun --</option>
+                                <option value="">{{ $edit_agent_only ? '-- Choisir --' : '-- Aucun --' }}</option>
                                 @foreach ($agents as $agent)
                                     <option value="{{ $agent->id }}">{{ $agent->name }} ({{ $agent->email }})
                                     </option>
