@@ -64,6 +64,76 @@
                 </div>
             </div>
         </div>
+
+        {{-- Décisions du comité : dossiers clôturés (approuvés + rejetés), taux et montant réellement accordé --}}
+        <div class="col-sm-6 col-lg-3 mb-4">
+            <div class="card card-border-shadow-secondary h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center mb-2 pb-1">
+                        <div class="avatar me-2">
+                            <span class="avatar-initial rounded bg-label-secondary"><i class="bx bx-lock-alt"></i></span>
+                        </div>
+                        <h4 class="ms-1 mb-0">{{ $stats['clotures'] }}</h4>
+                    </div>
+                    <p class="mb-1">Dossiers clôturés</p>
+                    <p class="mb-0">
+                        <small class="text-muted">Décidés : {{ $stats['approuves'] }} approuvé(s), {{ $stats['rejetes'] }} rejeté(s)</small>
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3 mb-4">
+            <div class="card card-border-shadow-success h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center mb-2 pb-1">
+                        <div class="avatar me-2">
+                            <span class="avatar-initial rounded bg-label-success"><i class="bx bx-check-circle"></i></span>
+                        </div>
+                        <h4 class="ms-1 mb-0">{{ $stats['taux_approbation'] !== null ? number_format($stats['taux_approbation'], 1, ',', ' ') . ' %' : '—' }}</h4>
+                    </div>
+                    <p class="mb-1">Taux d'approbation</p>
+                    <p class="mb-0">
+                        <small class="text-muted">{{ $stats['approuves'] }} approuvé(s) sur {{ $stats['clotures'] }} dossier(s) clôturé(s)</small>
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3 mb-4">
+            <div class="card card-border-shadow-danger h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center mb-2 pb-1">
+                        <div class="avatar me-2">
+                            <span class="avatar-initial rounded bg-label-danger"><i class="bx bx-x-circle"></i></span>
+                        </div>
+                        <h4 class="ms-1 mb-0">{{ $stats['rejetes'] }}</h4>
+                    </div>
+                    <p class="mb-1">Dossiers rejetés</p>
+                    <p class="mb-0">
+                        <small class="text-muted">Taux de rejet : {{ $stats['taux_rejet'] !== null ? number_format($stats['taux_rejet'], 1, ',', ' ') . ' %' : '—' }}</small>
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3 mb-4">
+            <div class="card card-border-shadow-primary h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center mb-2 pb-1">
+                        <div class="avatar me-2">
+                            <span class="avatar-initial rounded bg-label-primary"><i class="bx bx-badge-check"></i></span>
+                        </div>
+                        <div class="ms-1">
+                            <h5 class="mb-0">{{ number_format($stats['accorde_usd'], 0, ',', ' ') }} $</h5>
+                            <h5 class="mb-0">{{ number_format($stats['accorde_cdf'], 0, ',', ' ') }} FC</h5>
+                        </div>
+                    </div>
+                    <p class="mb-1">Montant réellement accordé</p>
+                    <p class="mb-0">
+                        <small class="text-muted">Dossiers approuvés, en % du montant qu'ils demandaient :
+                            USD {{ $stats['part_accordee_usd'] !== null ? number_format($stats['part_accordee_usd'], 1, ',', ' ') . ' %' : '—' }}, CDF {{ $stats['part_accordee_cdf'] !== null ? number_format($stats['part_accordee_cdf'], 1, ',', ' ') . ' %' : '—' }}</small>
+                    </p>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="card">
