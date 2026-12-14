@@ -100,17 +100,13 @@
     <!-- Script d'impression -->
     <script>
         // Ouvert par l'application (fenêtre d'impression) : c'est elle qui lance l'impression.
-        // Ouvert seul dans un onglet : la page s'imprime, puis passe au duplicata s'il y en a un.
+        // Ouvert seul dans un onglet : la page s'imprime d'elle-même.
         window.onload = function () {
             if (window.opener) {
                 return;
             }
-            var suivant = @json($suivant ?? null);
             setTimeout(function () {
                 window.print();
-                if (suivant) {
-                    window.location.replace(suivant);
-                }
             }, 500);
         };
     </script>

@@ -11,7 +11,7 @@ use Tests\TestCase;
 
 /**
  * Reçus de transaction de la page membre : l'original (agence) et le duplicata (client).
- * L'application les imprime en deux envois (?exemplaire=original puis ?exemplaire=duplicata) ;
+ * L'agent choisit l'exemplaire à imprimer (?exemplaire=original ou ?exemplaire=duplicata) ;
  * sans paramètre, les deux tickets restent disponibles en un seul envoi.
  * « ?exemplaires=1 » garde l'ancien comportement : un seul ticket, sans mention.
  */
@@ -115,8 +115,6 @@ class ReceiptDuplicataTest extends TestCase
         $this->assertSame(1, substr_count($html, 'REÇU DE TRANSACTION'));
         $this->assertStringContainsString('ORIGINAL - Exemplaire agence', $html);
         $this->assertStringNotContainsString('DUPLICATA', $html);
-        // Ouverte seule dans un onglet, la page enchaîne sur le duplicata
-        $this->assertStringContainsString('exemplaire=duplicata', $html);
         $pdfOriginal = app(ReceiptController::class)->generatePos(77)->getContent();
 
         request()->merge(['exemplaire' => 'duplicata']);
@@ -124,7 +122,6 @@ class ReceiptDuplicataTest extends TestCase
         $this->assertSame(1, substr_count($html, 'REÇU DE TRANSACTION'));
         $this->assertStringContainsString('DUPLICATA - Exemplaire client', $html);
         $this->assertStringNotContainsString('ORIGINAL', $html);
-        $this->assertStringNotContainsString('exemplaire=duplicata', $html); // dernière impression
 
         // POS : chaque envoi est un PDF d'un seul ticket
         request()->merge(['exemplaire' => null, 'exemplaires' => 1]);

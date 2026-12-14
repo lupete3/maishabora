@@ -40,13 +40,7 @@ class ReceiptController extends Controller
 
         $exemplaires = $this->exemplaires();
 
-        // Ouvert seul dans un onglet sur l'original : la page enchaîne d'elle-même sur le duplicata,
-        // en une deuxième impression, pour que l'imprimante coupe entre les deux tickets.
-        $suivant = request('exemplaire') === 'original'
-            ? route('receipt.generate', ['id' => $id, 'exemplaire' => 'duplicata'])
-            : null;
-
-        return view('receipts.receipt', compact('transaction', 'agent', 'member', 'qrCodeDataUri', 'exemplaires', 'suivant'));
+        return view('receipts.receipt', compact('transaction', 'agent', 'member', 'qrCodeDataUri', 'exemplaires'));
 
     }
 
@@ -81,8 +75,8 @@ class ReceiptController extends Controller
     /**
      * Exemplaires du ticket demandé :
      * - « ?exemplaire=original » ou « ?exemplaire=duplicata » : un seul ticket, avec sa mention.
-     *   L'application imprime ainsi l'original puis le duplicata en deux impressions séparées
-     *   (l'imprimante coupe à la fin de chacune) ;
+     *   l'agent choisit l'exemplaire dans une boîte de dialogue : une impression par ticket,
+     *   que l'imprimante coupe ;
      * - « ?exemplaires=1 » : un seul ticket, sans mention (réimpression, comme avant) ;
      * - sans paramètre : les deux tickets dans une seule impression (ancien fonctionnement).
      */
