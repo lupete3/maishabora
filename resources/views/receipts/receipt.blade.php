@@ -98,21 +98,15 @@
     @endforeach
 
     <!-- Script d'impression -->
+
     <script>
-        // Ouvert par l'application (fenêtre d'impression) : c'est elle qui lance l'impression.
-        // Ouvert seul dans un onglet : la page s'imprime, puis passe au duplicata s'il y en a un.
         window.onload = function () {
-            if (window.opener) {
-                return;
-            }
-            var suivant = @json($suivant ?? null);
+            // Attendre un court instant pour s'assurer que tout est rendu
             setTimeout(function () {
                 window.print();
-                if (suivant) {
-                    window.location.replace(suivant);
-                }
+                // Optionnel : notifier le parent que l'impression est lancée/terminée si besoin
             }, 500);
-        };
+        }
     </script>
 
 </body>

@@ -28,18 +28,3 @@ Pour que la mention ne fasse pas déborder le ticket, quelques marges du ticket 
 ## Marge gauche du reçu PC (12/12/2026)
 Le reçu PC était coupé à gauche : la page n'avait aucune marge. Un premier correctif (4 mm, dans le bloc `@media print`) n'avait aucun effet, car la règle `body` placée plus bas dans la feuille de style l'écrasait (`padding: 1px`) : mesuré à 0,2 mm.
 Correction : marges et largeur sont fixées dans la règle `body` principale (`width: 47mm; padding: 0 2mm 0 7mm`). Mesure sur l'impression PDF : le texte va de 6,8 mm à 53,8 mm sur 58 mm. Pour ajuster, modifier `7mm` (et réduire `width` d'autant pour rester sous 58 mm) dans `resources/views/receipts/receipt.blade.php`.
-
-## Deux impressions séparées pour la coupe automatique (14/12/2026)
-Beaucoup d'imprimantes thermiques ne coupent qu'à la fin d'une impression, pas entre deux pages : l'original et le duplicata sortaient collés.
-
-Désormais, les boutons **PC** et **POS** de l'historique et la fenêtre « Imprimer le reçu » après une opération lancent **deux impressions** dans la même fenêtre :
-1. l'original (`?exemplaire=original`), imprimé ;
-2. la fenêtre passe au duplicata (`?exemplaire=duplicata`), imprimé ;
-3. la fenêtre se ferme.
-
-L'imprimante coupe à la fin de chacune. L'agent valide deux fois la fenêtre d'impression, sauf si le navigateur imprime sans confirmation (mode kiosque de Chrome : `--kiosk-printing`).
-
-- Code : `imprimerRecuEnDeuxEnvois()` dans `resources/views/layouts/backend.blade.php` (événement `recu-deux-envois`).
-- Reçu PC ouvert seul dans un onglet avec `?exemplaire=original` : la page s'imprime puis passe d'elle-même au duplicata.
-- Sans paramètre, les deux tickets restent disponibles en une seule impression (ancien fonctionnement) ; `?exemplaires=1` imprime un ticket sans mention.
-- Format POS (PDF) : l'enchaînement attend la fin de l'impression signalée par le navigateur. Si le duplicata ne sort pas après l'original sur un poste, le signaler.

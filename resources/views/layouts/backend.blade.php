@@ -172,67 +172,6 @@
             });
         }
 
-        /**
-         * Reçu de transaction en deux impressions séparées : l'original (agence), puis le duplicata
-         * (client). Chaque impression se termine par une coupe sur une imprimante à massicot.
-         * Une seule fenêtre est utilisée : elle passe de l'original au duplicata, puis se ferme.
-         */
-        function imprimerRecuEnDeuxEnvois(url) {
-            const avec = (exemplaire) => url + (url.includes('?') ? '&' : '?') + 'exemplaire=' + exemplaire;
-            const fenetre = window.open(avec('original'), 'recu_transaction', 'height=900,width=800');
-            if (!fenetre) {
-                return;
-            }
-
-            const imprimer = (exemplaire, ensuite) => {
-                const attente = setInterval(function () {
-                    if (fenetre.closed) {
-                        clearInterval(attente);
-                        return;
-                    }
-                    let pret = false;
-                    try {
-                        pret = fenetre.location.href.includes('exemplaire=' + exemplaire)
-                            && fenetre.document.readyState === 'complete';
-                    } catch (e) {
-                        pret = false;
-                    }
-                    if (!pret) {
-                        return;
-                    }
-                    clearInterval(attente);
-
-                    setTimeout(function () {
-                        let fini = false;
-                        const suite = function () {
-                            if (!fini) {
-                                fini = true;
-                                ensuite();
-                            }
-                        };
-                        fenetre.addEventListener('afterprint', suite);
-                        fenetre.focus();
-                        fenetre.print();
-                        // Page web : print() attend la fin de l'impression avant de rendre la main.
-                        if (fenetre.document.contentType === 'text/html') {
-                            suite();
-                        }
-                    }, 700);
-                }, 200);
-            };
-
-            imprimer('original', function () {
-                fenetre.location.href = avec('duplicata');
-                imprimer('duplicata', function () {
-                    fenetre.close();
-                });
-            });
-        }
-
-        window.addEventListener('recu-deux-envois', function (event) {
-            imprimerRecuEnDeuxEnvois(event.detail.url);
-        });
-
         window.addEventListener('facture-validee', function (event) {
             const url = event.detail.url;
             printFacture(url);
