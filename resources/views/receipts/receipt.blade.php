@@ -98,17 +98,15 @@
     @endforeach
 
     <!-- Script d'impression -->
+
     <script>
-        // Ouvert par l'application (fenêtre d'impression) : c'est elle qui lance l'impression.
-        // Ouvert seul dans un onglet : la page s'imprime d'elle-même.
         window.onload = function () {
-            if (window.opener) {
-                return;
-            }
+            // Attendre un court instant pour s'assurer que tout est rendu
             setTimeout(function () {
                 window.print();
+                // Optionnel : notifier le parent que l'impression est lancée/terminée si besoin
             }, 500);
-        };
+        }
     </script>
 
 </body>

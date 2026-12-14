@@ -172,38 +172,6 @@
             });
         }
 
-        /**
-         * Reçu de transaction : l'agent choisit l'exemplaire à imprimer, l'original (agence) ou le
-         * duplicata (client). Chaque choix est une impression séparée, que l'imprimante coupe.
-         */
-        function choisirExemplaireRecu(url) {
-            const avec = (exemplaire) => url + (url.includes('?') ? '&' : '?') + 'exemplaire=' + exemplaire;
-
-            Swal.fire({
-                title: 'Imprimer le reçu',
-                text: 'Quel exemplaire voulez-vous imprimer ?',
-                icon: 'question',
-                showCancelButton: true,
-                showDenyButton: true,
-                confirmButtonColor: '#3085d6',
-                denyButtonColor: '#10b981',
-                cancelButtonColor: '#aaa',
-                confirmButtonText: 'Original (agence)',
-                denyButtonText: 'Duplicata (client)',
-                cancelButtonText: 'Fermer'
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    printFacture(avec('original'));
-                } else if (result.isDenied) {
-                    printFacture(avec('duplicata'));
-                }
-            });
-        }
-
-        window.addEventListener('recu-choix-exemplaire', function (event) {
-            choisirExemplaireRecu(event.detail.url);
-        });
-
         window.addEventListener('facture-validee', function (event) {
             const url = event.detail.url;
             printFacture(url);

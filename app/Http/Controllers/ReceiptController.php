@@ -69,16 +69,9 @@ class ReceiptController extends Controller
 
     }
 
-    public const ORIGINAL = 'ORIGINAL - Exemplaire agence';
-    public const DUPLICATA = 'DUPLICATA - Exemplaire client';
-
     /**
-     * Exemplaires du ticket demandé :
-     * - « ?exemplaire=original » ou « ?exemplaire=duplicata » : un seul ticket, avec sa mention.
-     *   l'agent choisit l'exemplaire dans une boîte de dialogue : une impression par ticket,
-     *   que l'imprimante coupe ;
-     * - « ?exemplaires=1 » : un seul ticket, sans mention (réimpression, comme avant) ;
-     * - sans paramètre : les deux tickets dans une seule impression (ancien fonctionnement).
+     * Exemplaires imprimés en un seul envoi : l'original (agence) puis le duplicata (client).
+     * « ?exemplaires=1 » n'imprime qu'un ticket, sans mention, comme avant (réimpression).
      */
     private function exemplaires(): array
     {
@@ -86,10 +79,6 @@ class ReceiptController extends Controller
             return [null];
         }
 
-        return match (request('exemplaire')) {
-            'original' => [self::ORIGINAL],
-            'duplicata' => [self::DUPLICATA],
-            default => [self::ORIGINAL, self::DUPLICATA],
-        };
+        return ['ORIGINAL - Exemplaire agence', 'DUPLICATA - Exemplaire client'];
     }
 }

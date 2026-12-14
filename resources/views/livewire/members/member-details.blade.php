@@ -486,10 +486,10 @@
                                             <div class="d-flex flex-column gap-1">
                                                 <div class="d-flex gap-1">
                                                     <button type="button"
-                                                        wire:click="$dispatch('recu-choix-exemplaire', { url: '{{ route('receipt.generate_pos', ['id' => $transaction->id]) }}' })"
+                                                        wire:click="$dispatch('facture-validee', { url: '{{ route('receipt.generate_pos', ['id' => $transaction->id]) }}' })"
                                                         class="btn btn-outline-secondary btn-xs py-0 flex-grow-1" title="POS">POS</button>
                                                     <button type="button"
-                                                        wire:click="$dispatch('recu-choix-exemplaire', { url: '{{ route('receipt.generate', ['id' => $transaction->id]) }}' })"
+                                                        wire:click="$dispatch('facture-validee', { url: '{{ route('receipt.generate', ['id' => $transaction->id]) }}' })"
                                                         class="btn btn-outline-secondary btn-xs py-0 flex-grow-1" title="PC">PC</button>
                                                 </div>
                                                 @can('modifier-transaction-compte')
