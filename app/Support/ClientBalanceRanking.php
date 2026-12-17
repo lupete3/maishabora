@@ -41,7 +41,7 @@ class ClientBalanceRanking
     public const CATEGORIES = [
         'tous'     => 'Tous les comptes',
         'actifs'   => 'Comptes actifs',
-        'inactifs' => 'Comptes inactifs (statut « Inactif »)',
+        'inactifs' => 'Comptes inactifs (compte ou client désactivé)',
         'dormants' => 'Comptes dormants (avec de l\'argent, sans opération récente)',
         'negatifs' => 'Soldes négatifs à régulariser',
     ];
@@ -84,9 +84,16 @@ class ClientBalanceRanking
                 $q->where('accounts.balance', '>=', $minBalance);
             }
 
+            // Un compte est inactif si son statut est « Inactif » OU si son titulaire a été
+            // désactivé (users.status = 0) : désactiver un client ne change pas le statut de ses comptes.
+            $titulaireInactif = fn ($sub) => $sub->selectRaw('1')
+                ->from('users as titulaires')
+                ->whereColumn('titulaires.id', 'accounts.user_id')
+                ->where(fn ($w) => $w->where('titulaires.status', false)->orWhereNull('titulaires.status'));
+
             match ($category) {
-                'actifs'   => $q->where('accounts.status', 'Actif'),
-                'inactifs' => $q->where('accounts.status', 'Inactif'),
+                'actifs'   => $q->where('accounts.status', 'Actif')->whereNotExists($titulaireInactif),
+                'inactifs' => $q->where(fn ($w) => $w->where('accounts.status', 'Inactif')->orWhereExists($titulaireInactif)),
                 // Compte qui contient de l'argent (solde POSITIF, donc dû au client) mais sans aucune
                 // opération depuis la date limite. Un compte vide n'est pas « dormant », et un solde
                 // négatif relève de la catégorie « Soldes négatifs ».
