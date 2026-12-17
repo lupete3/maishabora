@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\CardRenewalExport;
 use App\Services\CardRenewalService;
 use App\Services\DecisionDashboardService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
@@ -65,6 +66,33 @@ class CardRenewalController extends Controller
         return Excel::download(new CardRenewalExport($aRelancer, $periode['label']), $nom);
     }
 
+    /**
+     * Fiche PDF à remettre aux agents collecteurs : clients à relancer groupés par agent
+     * (une page par agent), avec une colonne « Situation » à cocher et une colonne de commentaire
+     * pour justifier un rendez-vous ou demander la désactivation du client.
+     */
+    public function pdf(Request $request)
+    {
+        [$filtres, $periode] = $this->filtres($request);
+
+        $retraits = $this->carnets->retraits($periode, $filtres);
+        $aRelancer = $this->carnets->aRelancer($retraits, $filtres['retard_min'], $filtres['masquer_actifs']);
+
+        $parAgent = $aRelancer
+            ->sortBy([['agent', 'asc'], ['jours', 'desc']])
+            ->groupBy('agent')
+            ->map(fn ($lignes) => $lignes->values());
+
+        $nom = 'carnets-non-renouveles-justification_' . $periode['start']->format('Y-m-d') . '_' . $periode['end']->format('Y-m-d') . '.pdf';
+
+        return Pdf::loadView('pdf.carnets-non-renouveles', [
+            'filtres' => $filtres,
+            'periode' => $periode,
+            'parAgent' => $parAgent,
+            'total' => $aRelancer->count(),
+        ])->setPaper('a4', 'landscape')->stream($nom);
+    }
+
     /** Filtres lus dans l'adresse (partageables, repris par l'export). */
     private function filtres(Request $request): array
     {
@@ -76,6 +104,8 @@ class CardRenewalController extends Controller
             'agent_id' => $this->vuePersonnelle() ? (int) Auth::id() : ($request->integer('agent_id') ?: null),
             'devise' => in_array($request->query('devise'), ['CDF', 'USD'], true) ? $request->query('devise') : null,
             'type' => array_key_exists((string) $request->query('type'), CardRenewalService::TYPES) ? $request->query('type') : 'epargne',
+            // Par défaut, seuls les clients actifs : les clients désactivés n'ont plus à être relancés
+            'statut' => array_key_exists((string) $request->query('statut'), CardRenewalService::STATUTS) ? $request->query('statut') : 'actif',
             'retard_min' => max(0, min(3650, $request->integer('retard_min'))),
             'masquer_actifs' => $request->boolean('masquer_actifs'),
         ];
