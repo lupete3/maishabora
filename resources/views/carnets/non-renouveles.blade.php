@@ -16,7 +16,10 @@
             <h4 class="fw-bold mb-1"><i class="bx bx-revision me-1"></i> {{ $personnel ? 'Mes carnets à relancer' : 'Carnets non renouvelés' }}</h4>
             <p class="text-muted mb-0">Clients qui ont retiré leur carnet sans en reprendre un : à relancer.</p>
         </div>
-        <div>
+        <div class="d-flex gap-2">
+            <a href="{{ route('carnets.non-renouveles.pdf', request()->except('page')) }}" target="_blank" class="btn btn-danger" title="Fiche à remettre aux agents collecteurs pour justification">
+                <i class="bx bxs-file-pdf me-1"></i> Fiche agents (PDF)
+            </a>
             <a href="{{ route('carnets.non-renouveles.export', request()->query()) }}" class="btn btn-success">
                 <i class="bx bx-spreadsheet me-1"></i> Exporter (Excel)
             </a>
@@ -74,6 +77,14 @@
                 <select id="f-type" name="type" class="form-select form-select-sm">
                     @foreach (\App\Services\CardRenewalService::TYPES as $cle => $libelle)
                         <option value="{{ $cle }}" @selected($filtres['type'] === $cle)>{{ $libelle }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-4 col-md-2 col-xl-1">
+                <label class="form-label mb-1" for="f-statut" title="Statut du compte client">Clients</label>
+                <select id="f-statut" name="statut" class="form-select form-select-sm">
+                    @foreach (\App\Services\CardRenewalService::STATUTS as $cle => $libelle)
+                        <option value="{{ $cle }}" @selected($filtres['statut'] === $cle)>{{ $libelle }}</option>
                     @endforeach
                 </select>
             </div>
@@ -166,6 +177,9 @@
                                     <td>
                                         {{ $c->client }}<br>
                                         <span class="small text-muted">{{ $c->client_code }} · {{ $c->carnets_termines }} carnet(s) terminé(s)</span>
+                                        @unless ($c->client_actif)
+                                            <br><span class="badge bg-label-secondary">Client inactif</span>
+                                        @endunless
                                         @if ($c->autre_actif)
                                             <br><span class="badge bg-label-info">A encore un carnet actif</span>
                                         @endif
@@ -194,7 +208,7 @@
                     </table>
                 </div>
                 @if ($clients->hasPages())
-                    <div class="card-footer">{{ $clients->links() }}</div>
+                    <div class="card-footer">{{ $clients->onEachSide(1)->links('pagination::bootstrap-5') }}</div>
                 @endif
             </div>
         </div>

@@ -27,6 +27,9 @@ class CardRenewalService
 
     public const TYPES = ['epargne' => 'Épargne', 'simple' => 'Simple', 'tous' => 'Tous'];
 
+    /** Statut du client (users.status) : actif = 1, inactif = 0 */
+    public const STATUTS = ['actif' => 'Actifs', 'inactif' => 'Inactifs', 'tous' => 'Tous'];
+
     /** Tranches de retard depuis le retrait (jours), pour les couleurs et le résumé */
     public const TRANCHES = [
         'Moins de 7 jours' => [0, 6],
@@ -53,10 +56,12 @@ class CardRenewalService
             ->when(! empty($filtres['agent_id']), fn ($q) => $q->where('c.user_id', $filtres['agent_id']))
             ->when(! empty($filtres['devise']), fn ($q) => $q->where('c.currency', $filtres['devise']))
             ->when($type !== 'tous', fn ($q) => $q->where('c.card_type', $type))
+            ->when(($filtres['statut'] ?? 'tous') === 'actif', fn ($q) => $q->where('m.status', true))
+            ->when(($filtres['statut'] ?? 'tous') === 'inactif', fn ($q) => $q->where(fn ($w) => $w->where('m.status', false)->orWhereNull('m.status')))
             ->select([
                 'c.id', 'c.code', 'c.member_id', 'c.user_id as agent_id', 'c.currency', 'c.card_type',
                 'c.subscription_amount', 'c.created_at as pris_le', 'c.updated_at as retire_le',
-                'm.code as client_code', 'm.name', 'm.postnom', 'm.prenom', 'm.telephone',
+                'm.code as client_code', 'm.name', 'm.postnom', 'm.prenom', 'm.telephone', 'm.status as client_status',
                 'a.name as agent_name', 'a.postnom as agent_postnom',
             ])
             // Renouvelé : un autre carnet non annulé, plus récent que celui retiré
@@ -74,6 +79,7 @@ class CardRenewalService
             ->map(function ($r) {
                 $r->renouvele = (bool) $r->renouvele;
                 $r->autre_actif = (bool) $r->autre_actif;
+                $r->client_actif = (bool) $r->client_status;
                 $r->retire_le = Carbon::parse($r->retire_le);
                 $r->jours = (int) $r->retire_le->copy()->startOfDay()->diffInDays(now()->startOfDay());
                 $r->client = trim("{$r->name} {$r->postnom} {$r->prenom}");
