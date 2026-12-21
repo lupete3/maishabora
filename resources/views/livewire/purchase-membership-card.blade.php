@@ -242,17 +242,11 @@
 
                                     @can('modifier-carnet', App\Models\User::class)
                                         <td>
-                                            @if(!$card->card_stock_item_id)
                                             <button wire:click="editCard({{ $card->id }})" class="btn btn-primary btn-sm"
-                                                title="Modifier cette carte">
+                                                title="Modifier ce carnet (client, devise, mise, agent)">
                                                 Modifier
                                             </button>
-                                            @else
-                                                {{-- Carnet vendu depuis le stock : seul l'agent collecteur peut être changé --}}
-                                                <button wire:click="editCard({{ $card->id }})" class="btn btn-outline-primary btn-sm"
-                                                    title="Changer l'agent collecteur">
-                                                    Agent
-                                                </button>
+                                            @if($card->card_stock_item_id)
                                                 @canany(['afficher-stock-carnets','afficher-rapport-stock-carnets'])
                                                 <a class="btn btn-outline-primary btn-sm" href="{{ route('card-stock.show', $card->card_stock_item_id) }}">Traçabilité</a>
                                                 @endcanany

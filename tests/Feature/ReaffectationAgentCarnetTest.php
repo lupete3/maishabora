@@ -12,9 +12,9 @@ use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
- * /membres/vendre-carnet : un carnet qui a déjà des mises payées (ou vendu depuis le stock)
- * peut être réaffecté à un autre agent collecteur. Seul l'agent change : code, devise, prix et
- * mises restent intacts, même si le formulaire envoie d'autres valeurs. Trace dans le journal.
+ * /membres/vendre-carnet : un carnet retiré ou clôturé peut seulement être réaffecté à un autre
+ * agent collecteur. Seul l'agent change : code, devise, prix et mises restent intacts, même si le
+ * formulaire envoie d'autres valeurs. Trace dans le journal.
  */
 class ReaffectationAgentCarnetTest extends TestCase
 {
@@ -83,9 +83,9 @@ class ReaffectationAgentCarnetTest extends TestCase
         ]);
         DB::table('membership_cards')->insert([
             ['id' => 5, 'code' => 'K-5', 'member_id' => 10, 'user_id' => 2, 'card_stock_item_id' => null,
-                'currency' => 'CDF', 'price' => 1000, 'subscription_amount' => 1000, 'card_type' => 'epargne'],
+                'currency' => 'CDF', 'price' => 1000, 'subscription_amount' => 1000, 'card_type' => 'epargne', 'is_active' => false],
             ['id' => 6, 'code' => 'K-6', 'member_id' => 10, 'user_id' => 2, 'card_stock_item_id' => 99,
-                'currency' => 'USD', 'price' => 1, 'subscription_amount' => 2, 'card_type' => 'epargne'],
+                'currency' => 'USD', 'price' => 1, 'subscription_amount' => 2, 'card_type' => 'epargne', 'is_active' => false],
         ]);
         DB::table('daily_contributions')->insert([
             ['membership_card_id' => 5, 'amount' => 1000, 'is_paid' => true],
@@ -98,7 +98,7 @@ class ReaffectationAgentCarnetTest extends TestCase
         $this->actingAs(User::find(1));
     }
 
-    public function test_carnet_avec_mises_seul_l_agent_change(): void
+    public function test_carnet_retire_seul_l_agent_change(): void
     {
         Livewire::test(PurchaseMembershipCard::class)
             ->call('editCard', 5)
@@ -123,7 +123,7 @@ class ReaffectationAgentCarnetTest extends TestCase
         $this->assertStringContainsString('Ancien Agent (#2) → Nouveau Agent (#3)', $log->description);
     }
 
-    public function test_carnet_du_stock_peut_changer_d_agent(): void
+    public function test_carnet_du_stock_retire_peut_changer_d_agent(): void
     {
         Livewire::test(PurchaseMembershipCard::class)
             ->call('editCard', 6)

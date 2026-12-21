@@ -54,6 +54,18 @@ class PurchaseMembershipCard extends Component
     public $edit_card_type;
     /** Affichage seulement : vrai si seul l'agent peut être changé (le serveur le recalcule toujours). */
     public $edit_agent_only = false;
+    /** Affichage seulement : vrai si des mises sont déjà payées (client et devise bloqués). */
+    public $edit_has_money = false;
+    public $edit_member_id;
+    public $edit_member_label;
+    public $edit_member_search = '';
+    public $edit_member_results = [];
+    /** Argent déjà versé sur le carnet (somme des mises payées), recalculé côté serveur à l'enregistrement. */
+    public $edit_paid_total = 0;
+    /** Lignes de mises du carnet : id, date, payée à l'ouverture du formulaire. */
+    public $edit_lines = [];
+    /** Lignes cochées comme payées dans le formulaire. */
+    public $edit_paid_ids = [];
 
     public $finalCodeForm;
 
@@ -444,16 +456,20 @@ class PurchaseMembershipCard extends Component
     public function editCard($cardId)
     {
         Gate::authorize('modifier-carnet', User::class);
-        $card = MembershipCard::find($cardId);
+        $card = MembershipCard::with(['member', 'contributions'])->find($cardId);
 
         if (!$card) {
             notyf()->error('Carte introuvable.');
             return;
         }
 
-        // Carnet avec mises payées ou vendu depuis le stock : seul l'agent collecteur peut changer
-        // (réaffectation des carnets d'un agent parti). Code, devise, prix et mise restent verrouillés.
+        $this->resetErrorBag();
+        $this->resetEditForm();
+
+        // Carnet retiré ou clôturé : seul l'agent collecteur peut encore changer.
         $this->edit_agent_only = $this->agentSeulModifiable($card);
+        // Argent déjà reçu sur ce carnet : le client et la devise ne peuvent plus changer.
+        $this->edit_has_money = $this->argentDejaRecu($card);
 
         $this->editCardId = $card->id;
         $this->edit_code = $card->code;
@@ -463,8 +479,80 @@ class PurchaseMembershipCard extends Component
         $this->edit_subscription_amount = $card->subscription_amount;
         $this->edit_agent_id = $card->user_id;
         $this->edit_card_type = $card->card_type;
+        $this->edit_member_id = $card->member_id;
+        $this->edit_member_label = $this->libelleMembre($card->member);
+        $this->edit_paid_total = (float) $card->contributions->where('is_paid', true)->sum('amount');
+        $this->edit_lines = $card->contributions
+            ->sortBy([['contribution_date', 'asc'], ['id', 'asc']])
+            ->values()
+            ->map(fn ($c) => [
+                'id' => $c->id,
+                'date' => $c->contribution_date ? Carbon::parse($c->contribution_date)->format('d/m/Y') : '-',
+                'was_paid' => (bool) $c->is_paid,
+            ])->all();
+        $this->edit_paid_ids = $card->contributions->where('is_paid', true)->pluck('id')->map(fn ($id) => (string) $id)->values()->all();
 
         $this->editModal = true;
+    }
+
+    /** Recherche du client dans le formulaire de modification. */
+    public function updatedEditMemberSearch()
+    {
+        $query = trim((string) $this->edit_member_search);
+        if ($query === '' || $this->edit_has_money) {
+            $this->edit_member_results = [];
+            return;
+        }
+
+        $terms = preg_split('/\s+/', $query);
+        $this->edit_member_results = User::where('role', 'membre')
+            ->where(function ($mainQuery) use ($terms) {
+                foreach ($terms as $term) {
+                    $mainQuery->where(function ($q) use ($term) {
+                        $q->where('code', 'like', "%{$term}%")
+                            ->orWhere('name', 'like', "%{$term}%")
+                            ->orWhere('postnom', 'like', "%{$term}%")
+                            ->orWhere('prenom', 'like', "%{$term}%")
+                            ->orWhere('telephone', 'like', "%{$term}%");
+                    });
+                }
+            })
+            ->limit(10)
+            ->get(['id', 'code', 'name', 'postnom', 'prenom'])
+            ->toArray();
+    }
+
+    public function selectEditMember(int $id)
+    {
+        $user = User::where('role', 'membre')->find($id);
+        if ($user) {
+            $this->edit_member_id = $user->id;
+            $this->edit_member_label = $this->libelleMembre($user);
+        }
+        $this->edit_member_search = '';
+        $this->edit_member_results = [];
+    }
+
+    /**
+     * Nouvelle mise sur un carnet qui a déjà des mises payées : l'argent reçu est réparti
+     * en mises du nouveau montant (ex. 2 x 10 000 = 4 x 5 000). Les lignes déjà payées restent
+     * cochées en premier, puis les plus anciennes lignes impayées. L'utilisateur peut ensuite
+     * cocher ou décocher les lignes à la main ; le serveur revérifie tout à l'enregistrement.
+     */
+    public function updatedEditSubscriptionAmount($value)
+    {
+        if ($this->edit_paid_total <= 0 || !is_numeric($value) || (float) $value <= 0) {
+            return;
+        }
+
+        $nombre = $this->nombreDeMises((float) $this->edit_paid_total, (float) $value);
+        if ($nombre === null || $nombre > count($this->edit_lines)) {
+            return; // Le message d'écart s'affiche dans le formulaire.
+        }
+
+        $dejaPayees = collect($this->edit_lines)->where('was_paid', true)->pluck('id');
+        $impayees = collect($this->edit_lines)->where('was_paid', false)->pluck('id');
+        $this->edit_paid_ids = $dejaPayees->concat($impayees)->take($nombre)->map(fn ($id) => (string) $id)->values()->all();
     }
 
     // Validation et mise à jour
@@ -473,60 +561,292 @@ class PurchaseMembershipCard extends Component
         Gate::authorize('modifier-carnet', User::class);
 
         $carnet = MembershipCard::find($this->editCardId);
-        if ($carnet && $this->agentSeulModifiable($carnet)) {
-            $this->reaffecterAgent($carnet);
-
-            return;
-        }
-
-        $this->validate([
-            'edit_code' => 'required|string|unique:membership_cards,code,' . $this->editCardId,
-            'edit_currency' => 'required|string',
-            'edit_price_currency' => 'required|in:CDF,USD',
-            'edit_price' => 'required|numeric|min:0',
-            'edit_subscription_amount' => 'required|numeric|min:0',
-            'edit_agent_id' => 'nullable|exists:users,id',
-        ]);
-
-        $card = MembershipCard::find($this->editCardId);
-
-        if (!$card) {
+        if (!$carnet) {
             notyf()->error('Carte introuvable.');
             return;
         }
 
-        $card->update([
-            'code' => $this->edit_code,
-            'currency' => $this->edit_currency,
-            'price_currency' => $this->edit_price_currency,
-            'price' => $this->edit_price,
-            'subscription_amount' => $this->edit_subscription_amount,
-            'user_id' => $this->edit_agent_id,
+        if ($this->agentSeulModifiable($carnet)) {
+            $this->reaffecterAgent($carnet);
+            return;
+        }
+
+        $this->validate([
+            'edit_member_id' => 'required|exists:users,id',
+            'edit_currency' => 'required|in:CDF,USD',
+            'edit_subscription_amount' => 'required|numeric|min:0',
+            'edit_agent_id' => 'required|exists:users,id',
+            'edit_paid_ids' => 'array',
+        ], [
+            'edit_member_id.required' => 'Choisissez le client.',
+            'edit_agent_id.required' => 'Choisissez l\'agent collecteur.',
         ]);
 
-        // Si c'est un carnet d'épargne, mettre à jour le montant
-        // de toutes les mises journalières non encore payées
-        if ($card->card_type === 'epargne') {
-            $card->contributions()
-                ->where('is_paid', false)
-                ->update(['amount' => $this->edit_subscription_amount]);
+        try {
+            $changements = DB::transaction(fn () => $this->appliquerModification());
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            report($e);
+            notyf()->error('La modification n\'a pas pu être enregistrée. Veuillez réessayer.');
+            return;
         }
+
+        $this->editModal = false;
+        $this->resetEditForm();
+        $this->dispatch('$refresh');
+        notyf()->success($changements ? 'Carnet modifié avec succès.' : 'Aucune modification à enregistrer.');
+    }
+
+    /**
+     * Applique la modification dans une transaction, carnet verrouillé (un versement simultané
+     * attend la fin). Tout est revérifié à partir de la base, pas du formulaire.
+     *
+     * @return bool vrai si quelque chose a changé
+     */
+    private function appliquerModification(): bool
+    {
+        $card = MembershipCard::whereKey($this->editCardId)->lockForUpdate()->firstOrFail();
+        $card->load(['member', 'agent']);
+        $lignes = $card->contributions()->lockForUpdate()->orderBy('contribution_date')->orderBy('id')->get();
+        $argentRecu = round((float) $lignes->where('is_paid', true)->sum('amount'), 2);
+        $aDeLArgent = $this->argentDejaRecu($card);
+        $estEpargne = $card->card_type === 'epargne';
+
+        $nouveauMembre = User::findOrFail($this->edit_member_id);
+        $nouvelAgent = User::findOrFail($this->edit_agent_id);
+        $nouvelleDevise = $this->edit_currency;
+        $nouvelleMise = $estEpargne ? round((float) $this->edit_subscription_amount, 2) : (float) $card->subscription_amount;
+        $ancienneMise = round((float) $card->subscription_amount, 2);
+
+        $membreChange = (int) $nouveauMembre->id !== (int) $card->member_id;
+        $deviseChange = $nouvelleDevise !== $card->currency;
+        $agentChange = (int) $nouvelAgent->id !== (int) $card->user_id;
+        $miseChange = $estEpargne && abs($nouvelleMise - $ancienneMise) > 0.001;
+
+        if ($nouveauMembre->role !== 'membre') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['edit_member_id' => 'Le carnet doit appartenir à un membre.']);
+        }
+        if ($agentChange && !in_array($nouvelAgent->role, ['recouvreur', 'admin'], true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['edit_agent_id' => 'L\'agent doit être un collecteur ou un admin.']);
+        }
+        if (($membreChange || $deviseChange) && $aDeLArgent) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'edit_member_id' => 'Des mises sont déjà payées sur ce carnet : le client et la devise ne peuvent plus changer.',
+            ]);
+        }
+        if ($membreChange || $deviseChange) {
+            $typeCompte = $this->typeCompteDuCarnet($card);
+            $compteActif = $nouveauMembre->accounts()->where('type', $typeCompte)->where('currency', $nouvelleDevise)->where('status', 'Actif')->exists();
+            if (!$compteActif) {
+                $libelle = $typeCompte === 'savings' ? 'épargne' : 'courant';
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'edit_member_id' => "Ce membre ne possède aucun compte {$libelle} actif en {$nouvelleDevise}.",
+                ]);
+            }
+        }
+        if ($estEpargne && $nouvelleMise <= 0) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['edit_subscription_amount' => 'La mise journalière doit être supérieure à zéro.']);
+        }
+
+        // Lignes de mises : quelles lignes sont payées après la modification
+        $idsPayes = $lignes->where('is_paid', true)->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $idsCoches = collect($this->edit_paid_ids)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+        $lignesChangent = $estEpargne && $idsCoches !== $idsPayes;
+
+        if ($estEpargne && ($miseChange || $lignesChangent)) {
+            $inconnus = array_diff($idsCoches, $lignes->pluck('id')->map(fn ($id) => (int) $id)->all());
+            if ($inconnus) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['edit_paid_ids' => 'Ligne de mise inconnue pour ce carnet.']);
+            }
+            $totalCoche = round(count($idsCoches) * $nouvelleMise, 2);
+            if (abs($totalCoche - $argentRecu) > 0.001) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'edit_paid_ids' => 'Les mises cochées font ' . $this->montant($totalCoche) . " {$card->currency} alors que le client a déjà versé "
+                        . $this->montant($argentRecu) . " {$card->currency}. Cochez exactement " . $this->nombreAttendu($argentRecu, $nouvelleMise) . '.',
+                ]);
+            }
+        }
+
+        if (!$membreChange && !$deviseChange && !$agentChange && !$miseChange && !$lignesChangent) {
+            return false;
+        }
+
+        $details = [];
+        $ancienMembre = $card->member;
+        $ancienAgent = $card->agent;
+
+        if ($estEpargne && ($miseChange || $lignesChangent)) {
+            foreach ($lignes as $ligne) {
+                $payee = in_array((int) $ligne->id, $idsCoches, true);
+                $ligne->update(['amount' => $nouvelleMise, 'is_paid' => $payee]);
+            }
+            if ($lignesChangent && $argentRecu > 0) {
+                $details[] = 'mises payées : ' . count($idsPayes) . ' → ' . count($idsCoches)
+                    . ' (total versé inchangé : ' . $this->montant($argentRecu) . " {$card->currency})";
+            }
+        }
+
+        if ($miseChange) {
+            $details[] = 'mise journalière : ' . $this->montant($ancienneMise) . ' → ' . $this->montant($nouvelleMise) . " {$card->currency}";
+            if ($card->first_mise_retained) {
+                $details[] = $this->ajusterRetenue($card, $ancienneMise, $nouvelleMise);
+            }
+        }
+        if ($membreChange) {
+            $details[] = 'client : ' . $this->libelleMembre($ancienMembre) . ' → ' . $this->libelleMembre($nouveauMembre);
+        }
+        if ($deviseChange) {
+            $details[] = "devise : {$card->currency} → {$nouvelleDevise}";
+        }
+        if ($agentChange) {
+            $details[] = 'agent : ' . ($ancienAgent ? trim("{$ancienAgent->name} {$ancienAgent->postnom}") . " (#{$ancienAgent->id})" : 'aucun')
+                . ' → ' . trim("{$nouvelAgent->name} {$nouvelAgent->postnom}") . " (#{$nouvelAgent->id})";
+        }
+
+        $card->update([
+            'member_id' => $nouveauMembre->id,
+            'currency' => $nouvelleDevise,
+            'subscription_amount' => $nouvelleMise,
+            'user_id' => $nouvelAgent->id,
+        ]);
 
         UserLogHelper::log_user_activity(
             action: 'modification_carte_adhesion',
-            description: "Modification de la carte #{$card->id} ({$card->code}) du membre {$card->member->name}"
+            description: "Modification du carnet #{$card->id} ({$card->code}) : " . implode(' ; ', $details)
         );
 
-        $this->editModal = false;
-        $this->reset(['editCardId', 'edit_code', 'edit_currency', 'edit_price_currency', 'edit_price', 'edit_subscription_amount', 'edit_agent_id', 'edit_card_type', 'edit_agent_only']);
-        $this->dispatch('$refresh');
-        notyf()->success('Carte modifiée avec succès.');
+        return true;
     }
 
-    /** Vrai si le carnet a des mises payées ou vient du stock : seul l'agent collecteur peut alors changer. */
+    /**
+     * La 1re mise a déjà été retenue (commission) avec l'ancien montant : la retenue suit la
+     * nouvelle mise. La différence passe entre le compte du client et le compte des retenus,
+     * avec une écriture de chaque côté.
+     */
+    private function ajusterRetenue(MembershipCard $card, float $ancienneMise, float $nouvelleMise): string
+    {
+        $difference = round($ancienneMise - $nouvelleMise, 2); // > 0 : rendu au client ; < 0 : retenu en plus
+        $typeCompte = $this->typeCompteDuCarnet($card);
+
+        $compte = Account::firstOrCreate(
+            ['user_id' => $card->member_id, 'currency' => $card->currency, 'type' => $typeCompte],
+            ['balance' => 0]
+        );
+        $compte = Account::whereKey($compte->id)->lockForUpdate()->firstOrFail();
+
+        if ($difference < 0 && (float) $compte->balance < abs($difference)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'edit_subscription_amount' => 'Solde insuffisant sur le compte du client pour compléter la retenue de la 1re mise ('
+                    . $this->montant(abs($difference)) . " {$card->currency}).",
+            ]);
+        }
+
+        $compteRetenus = AgentAccount::firstOrCreate(
+            ['user_id' => \App\Livewire\Members\MemberDetails::RETAINED_ACCOUNT_USER_ID, 'currency' => $card->currency],
+            ['balance' => 0]
+        );
+        $compteRetenus = AgentAccount::whereKey($compteRetenus->id)->lockForUpdate()->firstOrFail();
+
+        $compte->balance = round((float) $compte->balance + $difference, 2);
+        $compte->save();
+        $compteRetenus->balance = round((float) $compteRetenus->balance - $difference, 2);
+        $compteRetenus->save();
+
+        $client = $card->member;
+        $auteur = Auth::user();
+        $description = "Ajustement retenu de la carte #{$card->id} ({$card->code}) Client: {$client?->code} {$client?->name} {$client?->postnom} : mise "
+            . $this->montant($ancienneMise) . ' → ' . $this->montant($nouvelleMise) . " {$card->currency} par {$auteur->name} {$auteur->postnom}";
+
+        Transaction::create([
+            'membership_card_id' => $card->id,
+            'account_id' => $compte->id,
+            'agent_account_id' => null,
+            'user_id' => $card->member_id,
+            'type' => 'ajustement_retenu_carnet',
+            'currency' => $card->currency,
+            'amount' => $difference,
+            'balance_after' => $compte->balance,
+            'description' => $description,
+        ]);
+        Transaction::create([
+            'membership_card_id' => $card->id,
+            'account_id' => null,
+            'agent_account_id' => $compteRetenus->id,
+            'user_id' => \App\Livewire\Members\MemberDetails::RETAINED_ACCOUNT_USER_ID,
+            'type' => 'ajustement_retenu_carnet',
+            'currency' => $card->currency,
+            'amount' => -$difference,
+            'balance_after' => $compteRetenus->balance,
+            'description' => $description,
+        ]);
+
+        return $difference > 0
+            ? 'retenue 1re mise : ' . $this->montant($difference) . " {$card->currency} rendus au client"
+            : 'retenue 1re mise : ' . $this->montant(abs($difference)) . " {$card->currency} retenus en plus";
+    }
+
+    /** Vrai si le carnet est retiré ou clôturé : seul l'agent collecteur peut alors changer. */
     private function agentSeulModifiable(MembershipCard $card): bool
     {
-        return (bool) $card->card_stock_item_id || $card->contributions()->where('is_paid', true)->exists();
+        return !$card->is_active;
+    }
+
+    /** Vrai si de l'argent a déjà été reçu sur ce carnet (mise payée ou 1re mise retenue). */
+    private function argentDejaRecu(MembershipCard $card): bool
+    {
+        return (bool) $card->first_mise_retained || $card->contributions()->where('is_paid', true)->exists();
+    }
+
+    /** Compte du client qui reçoit les mises de ce carnet (même règle que les versements). */
+    private function typeCompteDuCarnet(MembershipCard $card): string
+    {
+        if ($card->card_type !== 'epargne') {
+            return 'current';
+        }
+
+        return $card->created_at && $card->created_at->lt(Carbon::parse(\App\Livewire\Members\MemberDetails::CARD_MIGRATION_DATE))
+            ? 'current'
+            : 'savings';
+    }
+
+    /** Nombre de mises que représente l'argent reçu, ou null si le montant ne tombe pas juste. */
+    private function nombreDeMises(float $argentRecu, float $mise): ?int
+    {
+        if ($mise <= 0) {
+            return null;
+        }
+        $nombre = (int) round($argentRecu / $mise);
+
+        return abs($nombre * $mise - $argentRecu) < 0.001 ? $nombre : null;
+    }
+
+    private function nombreAttendu(float $argentRecu, float $mise): string
+    {
+        $nombre = $this->nombreDeMises($argentRecu, $mise);
+
+        return $nombre === null
+            ? 'un nombre de mises dont le total égale ce montant (impossible avec cette mise : choisissez une autre mise)'
+            : "{$nombre} mise(s)";
+    }
+
+    private function montant(float $valeur): string
+    {
+        return number_format($valeur, 2, ',', ' ');
+    }
+
+    private function libelleMembre(?User $membre): string
+    {
+        return $membre ? trim("{$membre->code} {$membre->name} {$membre->postnom} {$membre->prenom}") . " (#{$membre->id})" : 'aucun';
+    }
+
+    private function resetEditForm(): void
+    {
+        $this->reset([
+            'editCardId', 'edit_code', 'edit_currency', 'edit_price_currency', 'edit_price', 'edit_subscription_amount',
+            'edit_agent_id', 'edit_card_type', 'edit_agent_only', 'edit_has_money', 'edit_member_id', 'edit_member_label',
+            'edit_member_search', 'edit_member_results', 'edit_paid_total', 'edit_lines', 'edit_paid_ids',
+        ]);
     }
 
     /**
@@ -554,7 +874,7 @@ class PurchaseMembershipCard extends Component
         }
 
         $this->editModal = false;
-        $this->reset(['editCardId', 'edit_code', 'edit_currency', 'edit_price_currency', 'edit_price', 'edit_subscription_amount', 'edit_agent_id', 'edit_card_type', 'edit_agent_only']);
+        $this->resetEditForm();
         $this->dispatch('$refresh');
         notyf()->success('Agent collecteur du carnet modifié.');
     }
