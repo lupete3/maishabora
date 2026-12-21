@@ -145,6 +145,9 @@
                     <th>Adresse</th>
                     <th>Priorité</th>
                     <th>Dernière opération</th>
+                    @if($canToggle)
+                        <th class="text-center">Actif</th>
+                    @endif
                 </tr>
                 </thead>
                 <tbody>
@@ -210,10 +213,26 @@
                                 </span>
                             @endif
                         </td>
+                        @if($canToggle)
+                            <td class="text-center" onclick="event.stopPropagation()">
+                                <div class="form-check form-switch d-inline-block mb-0">
+                                    <input class="form-check-input" type="checkbox" role="switch"
+                                           wire:key="status-{{ $client->id }}-{{ $client->status }}"
+                                           @checked($client->status)
+                                           wire:click.prevent="toggleStatus({{ $client->id }})"
+                                           wire:loading.attr="disabled"
+                                           wire:target="toggleStatus({{ $client->id }})"
+                                           wire:confirm="{{ $client->status
+                                                ? 'Désactiver le client ' . $client->name . ' ' . $client->postnom . ' ? Il ne pourra plus se connecter ni apparaître dans les clients à visiter.'
+                                                : 'Réactiver le client ' . $client->name . ' ' . $client->postnom . ' ?' }}"
+                                           title="{{ $client->status ? 'Désactiver ce client' : 'Réactiver ce client' }}">
+                                </div>
+                            </td>
+                        @endif
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="text-center py-5">
+                        <td colspan="{{ $canToggle ? 7 : 6 }}" class="text-center py-5">
                             <i class="fas fa-check-circle text-success fa-3x mb-3"></i>
                             <h5 class="text-success">
                                 Félicitations !
