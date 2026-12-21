@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Agent;
 
+use App\Helpers\UserLogHelper;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -50,6 +51,49 @@ class ClientsNonCollectes extends Component
     public function updatingAgentId()
     {
         $this->resetPage();
+    }
+
+    /**
+     * Active / désactive un client (membre).
+     * Réservé à ceux qui peuvent modifier un membre (permission « modifier-client »).
+     */
+    public function toggleStatus(int $memberId): void
+    {
+        $user = Auth::user();
+
+        if (! $user->can('modifier-client')) {
+            notyf()->error("Vous n'avez pas l'autorisation de modifier le statut d'un client.");
+            return;
+        }
+
+        $member = User::where('role', 'membre')->find($memberId);
+
+        if (! $member) {
+            notyf()->error('Client introuvable.');
+            return;
+        }
+
+        // Un agent sans vue globale ne peut agir que sur ses propres clients
+        if (! $user->hasAnyRole(['Admin', 'Caissier', 'SUPER IT', 'Comptable'])
+            && (int) $member->agent_id !== (int) $user->id) {
+            notyf()->error("Ce client n'est pas affecté à votre portefeuille.");
+            return;
+        }
+
+        $newStatus = $member->status ? 0 : 1;
+        $member->forceFill(['status' => $newStatus])->save();
+
+        $nom = trim("{$member->name} {$member->postnom} {$member->prenom}");
+
+        UserLogHelper::log_user_activity(
+            action: $newStatus ? 'activation_membre' : 'desactivation_membre',
+            description: ($newStatus ? 'Activation' : 'Désactivation')
+                . " du membre {$nom} ({$member->code}) depuis la liste des clients non collectés"
+        );
+
+        $newStatus
+            ? notyf()->success("Le client {$nom} a été réactivé.")
+            : notyf()->success("Le client {$nom} a été désactivé.");
     }
 
     public function render()
@@ -110,6 +154,8 @@ class ClientsNonCollectes extends Component
             ? round(($collectesAujourdHui / $totalClients) * 100)
             : 0;
 
+        $canToggle = $user->can('modifier-client');
+
         $clients = (clone $baseQuery)
             ->select([
                 'id',
@@ -119,7 +165,8 @@ class ClientsNonCollectes extends Component
                 'prenom',
                 'telephone',
                 'adresse_physique',
-                'last_transaction_at'
+                'last_transaction_at',
+                'status'
             ])
             ->where(function ($q) {
                 $q->whereNull('last_transaction_at')
@@ -154,7 +201,8 @@ class ClientsNonCollectes extends Component
             'restants',
             'plus7jours',
             'jamaisCollectes',
-            'progression'
+            'progression',
+            'canToggle'
         ));
     }
 }
