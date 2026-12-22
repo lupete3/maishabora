@@ -105,3 +105,29 @@
   text-align: center;
   margin-top: 1rem;
 }
+
+/*
+* Menu latéral : tous les menus restent accessibles, quel que soit leur nombre
+******************************************************************************/
+
+/* Sur téléphone, le thème impose 100vh : cette hauteur compte aussi la zone cachée par la
+   barre d'adresse du navigateur, donc le bas du menu sortait de l'écran. On prend ici la
+   hauteur réellement visible (100 % en repli pour les anciens navigateurs). */
+@media (max-width: 1199.98px) {
+  #layout-menu.layout-menu {
+    height: 100% !important;
+    height: 100dvh !important;
+  }
+}
+
+#layout-menu .app-brand {
+  flex-shrink: 0;
+}
+
+/* La liste prend la place restante et défile seule. L'espace en bas dégage le dernier menu
+   de la bulle d'adresse du navigateur (ordinateur) et de la barre système (téléphone). */
+#layout-menu .menu-inner {
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px)) !important;
+}
