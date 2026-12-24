@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\V1\Client\AccountController;
 use App\Http\Controllers\Api\V1\Client\AuthController;
 use App\Http\Controllers\Api\V1\Client\CreditController;
+use App\Http\Controllers\Api\V1\Client\DeviceController;
+use App\Http\Controllers\Api\V1\Client\NotificationController;
 use App\Http\Controllers\Api\V1\Client\PasswordController;
 use App\Http\Controllers\Api\V1\Client\TransactionController;
 use Illuminate\Support\Facades\Route;
@@ -50,6 +52,15 @@ Route::prefix('v1/client')->name('api.v1.client.')->group(function () {
             Route::get('credits/{credit}', [CreditController::class, 'show'])
                 ->whereNumber('credit')
                 ->name('credits.show');
+
+            Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+            Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+            Route::post('notifications/{id}/read', [NotificationController::class, 'read'])
+                ->whereNumber('id')
+                ->name('notifications.read');
+
+            // Adresse Firebase du téléphone, pour recevoir les notifications
+            Route::put('device', [DeviceController::class, 'update'])->name('device.update');
         });
     });
 });
