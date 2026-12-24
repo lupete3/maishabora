@@ -400,7 +400,7 @@ Le membre est prévenu d'un **dépôt** (ou d'une mise), d'un **retrait** (compt
 | GET | `/api/v1/client/notifications` | Liste paginée (`page`, `per_page` ≤ 50) et `unread_count` |
 | POST | `/api/v1/client/notifications/{id}/read` | Marque comme lue ; 404 `notification_not_found` si elle n'est pas au membre |
 | POST | `/api/v1/client/notifications/read-all` | Marque tout comme lu |
-| PUT | `/api/v1/client/device` | Enregistre l'adresse Firebase : `{ "fcm_token": "…", "platform": "android" }` → 204 |
+| PUT | `/api/v1/client/device` | Enregistre l'identifiant Firebase (FID) : `{ "fid": "…", "platform": "android" }` → 204 |
 
 `PUT /device` est à rappeler après chaque connexion et chaque changement de mot de passe.
 

@@ -7,11 +7,11 @@ use Illuminate\Database\Eloquent\Model;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
- * Téléphone d'un membre, avec son adresse Firebase (FCM).
+ * Téléphone d'un membre, avec son identifiant Firebase (FID).
  */
 class MobileDevice extends Model
 {
-    protected $fillable = ['user_id', 'access_token_id', 'fcm_token_hash', 'fcm_token', 'platform'];
+    protected $fillable = ['user_id', 'access_token_id', 'fid', 'platform'];
 
     /**
      * Téléphones encore connectés. Une déconnexion, un changement de mot de

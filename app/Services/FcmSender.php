@@ -46,7 +46,7 @@ class FcmSender
             ->timeout(10)
             ->post("https://fcm.googleapis.com/v1/projects/{$credentials['project_id']}/messages:send", [
                 'message' => [
-                    'token' => $device->fcm_token,
+                    'fid' => $device->fid,
                     'notification' => ['title' => $notification->title, 'body' => $notification->body],
                     'data' => $data,
                     'android' => [
@@ -56,7 +56,7 @@ class FcmSender
                 ],
             ]);
 
-        // Application désinstallée ou adresse remplacée
+        // Application désinstallée ou identifiant remplacé
         if (collect($response->json('error.details'))->contains('errorCode', 'UNREGISTERED')) {
             return false;
         }

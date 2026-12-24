@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * - member_notifications : ce que le membre lit dans l'application. Séparée de
  *   `notifications`, qui sert à la cloche du personnel dans l'application web.
- * - mobile_devices : adresse Firebase (FCM) de chaque téléphone connecté.
+ * - mobile_devices : identifiant Firebase (FID) de chaque téléphone connecté.
  */
 return new class extends Migration
 {
@@ -40,9 +40,8 @@ return new class extends Migration
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             // Jeton de connexion du téléphone : sans lui, plus aucun envoi
             $table->unsignedBigInteger('access_token_id')->index();
-            // Empreinte SHA-256 : l'adresse complète est trop longue pour un index unique
-            $table->string('fcm_token_hash', 64)->unique();
-            $table->text('fcm_token');
+            // Firebase Installation ID (remplace l'ancien « registration token »)
+            $table->string('fid', 100)->unique();
             $table->string('platform', 20);
             $table->timestamps();
         });

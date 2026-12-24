@@ -163,7 +163,7 @@ class NotificationsTest extends TestCase
         $member = $this->member(['must_change_password' => true]);
         $this->withToken($member->createToken('Tecno', ['password:change'])->plainTextToken);
         $this->getJson(self::URL . '/notifications')->assertForbidden();
-        $this->putJson(self::URL . '/device', ['fcm_token' => 'abc', 'platform' => 'android'])->assertForbidden();
+        $this->putJson(self::URL . '/device', ['fid' => 'abc', 'platform' => 'android'])->assertForbidden();
     }
 
     public function test_un_telephone_change_de_membre(): void
@@ -191,7 +191,7 @@ class NotificationsTest extends TestCase
         $sent = $this->fcmRequests();
         $this->assertCount(1, $sent);
         $message = $sent[0][0]['message'];
-        $this->assertSame('tel-1', $message['token']);
+        $this->assertSame('tel-1', $message['fid']);
         $this->assertSame('Dépôt reçu', $message['notification']['title']);
         $this->assertIsString($message['data']['notification_id']);
         $this->assertNotNull(MemberNotification::sole()->pushed_at);
@@ -267,10 +267,10 @@ class NotificationsTest extends TestCase
         ], $overrides));
     }
 
-    private function registerDevice(User $member, string $fcmToken): void
+    private function registerDevice(User $member, string $fid): void
     {
         $this->freshRequest()->withToken($this->tokenFor($member))
-            ->putJson(self::URL . '/device', ['fcm_token' => $fcmToken, 'platform' => 'android'])
+            ->putJson(self::URL . '/device', ['fid' => $fid, 'platform' => 'android'])
             ->assertNoContent();
     }
 

@@ -59,7 +59,7 @@ Route::prefix('v1/client')->name('api.v1.client.')->group(function () {
                 ->whereNumber('id')
                 ->name('notifications.read');
 
-            // Adresse Firebase du téléphone, pour recevoir les notifications
+            // Identifiant Firebase du téléphone, pour recevoir les notifications
             Route::put('device', [DeviceController::class, 'update'])->name('device.update');
         });
     });
