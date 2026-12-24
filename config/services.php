@@ -41,4 +41,10 @@ return [
         'redirect' => env('GOOGLE_REDIRECT'),
     ],
 
+    // Notifications de l'application mobile : chemin du fichier JSON du compte
+    // de service Firebase (hors Git). Vide = aucun envoi au téléphone.
+    'firebase' => [
+        'credentials' => env('FIREBASE_CREDENTIALS'),
+    ],
+
 ];

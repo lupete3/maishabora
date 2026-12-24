@@ -378,6 +378,67 @@ déverrouillé ne suffit donc pas pour consulter les soldes.
 Aucune migration. **À déployer en production avant d'installer l'APK qui
 l'utilise** : sans cette route, l'application ne peut pas afficher les soldes.
 
+## Tranche 6 — Notifications
+
+Le membre est prévenu d'un **dépôt** (ou d'une mise), d'un **retrait** (compte ou carnet) et d'une **échéance de crédit** qui approche : 3 jours avant, puis la veille.
+
+### Fonctionnement
+
+1. `TransactionObserver` réagit à chaque opération enregistrée sur un compte membre, quel que soit l'écran, **après** la validation en base. Une erreur ici est journalisée et ne bloque jamais la caisse.
+2. `mobile:remind-repayments` (tous les jours à 8 h) crée les rappels d'échéance.
+3. `mobile:send-push` (chaque minute) envoie les nouvelles notifications aux téléphones par Firebase : 3 essais au plus, et rien au-delà de 2 heures. La notification reste toujours lisible dans l'application.
+
+- Seuls les membres dont l'accès mobile est actif sont concernés.
+- Le texte s'affiche sur l'écran verrouillé : il donne le montant de l'opération, **jamais le solde**.
+- Déconnexion, changement de mot de passe ou désactivation en agence : le téléphone ne reçoit plus rien (l'envoi exige un jeton de connexion valide).
+- Pour notifier un autre type d'opération : ajouter une ligne dans `MemberNotifier::TRANSACTIONS`.
+
+### Routes (jeton complet)
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| GET | `/api/v1/client/notifications` | Liste paginée (`page`, `per_page` ≤ 50) et `unread_count` |
+| POST | `/api/v1/client/notifications/{id}/read` | Marque comme lue ; 404 `notification_not_found` si elle n'est pas au membre |
+| POST | `/api/v1/client/notifications/read-all` | Marque tout comme lu |
+| PUT | `/api/v1/client/device` | Enregistre l'identifiant Firebase (FID) : `{ "fid": "…", "platform": "android" }` → 204 |
+
+`PUT /device` est à rappeler après chaque connexion et chaque changement de mot de passe.
+
+```json
+{
+  "data": [
+    { "id": 7, "type": "deposit", "title": "Dépôt reçu", "body": "Un dépôt de 5 000,00 FC a été enregistré…",
+      "credit_id": null, "transaction_id": 981, "read": false, "date": "2026-12-24T10:00:00+01:00" }
+  ],
+  "unread_count": 1
+}
+```
+
+`type` : `deposit`, `withdrawal` ou `repayment_due` (avec `credit_id`).
+
+### Mise en service
+
+Guide complet, avec le pas-à-pas Firebase et le dépannage : `docs/NOTIFICATIONS.md` dans le dépôt `maishabora-mobile`.
+
+1. `php artisan migrate` (deux nouvelles tables : `member_notifications`, `mobile_devices`).
+2. Console Firebase → Paramètres du projet → Comptes de service → **Générer une nouvelle clé privée**. Déposer le fichier sur le serveur dans `storage/app/firebase.json` (ignoré par Git, à ne jamais partager).
+3. Dans `.env` : `FIREBASE_CREDENTIALS=storage/app/firebase.json`, puis `php artisan config:clear`.
+4. Le planificateur Laravel doit tourner **chaque minute** sur le serveur : `* * * * * php artisan schedule:run`.
+
+Sans fichier Firebase, tout fonctionne sauf l'envoi au téléphone.
+
+### Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `app/Services/MemberNotifier.php` | Textes et création des notifications |
+| `app/Observers/TransactionObserver.php` | Déclenchement sur un dépôt ou un retrait |
+| `app/Services/FcmSender.php` | Envoi par Firebase (API HTTP v1) |
+| `app/Console/Commands/SendMobilePush.php`, `RemindUpcomingRepayments.php` | Commandes planifiées (`routes/console.php`) |
+| `app/Http/Controllers/Api/V1/Client/NotificationController.php`, `DeviceController.php` | Routes de l'API |
+| `app/Models/MemberNotification.php`, `MobileDevice.php` | Modèles |
+| `tests/Feature/Api/V1/Client/NotificationsTest.php` | Tests de la tranche |
+
 ## Bilan du module client
 
 Les 4 tranches de l'API client sont terminées : connexion, activation et mot de passe, soldes et historique, crédits. Prochaine étape : l'application mobile (voir la section suivante).
