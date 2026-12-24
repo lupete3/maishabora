@@ -35,8 +35,16 @@ class CardStockItem extends Model
         return $this->hasMany(CardStockMovement::class);
     }
 
+    /**
+     * Code final du carnet : numéro imprimé + code généré (ex. 3001/EP-2612-0001).
+     * Un carnet simple n'a pas de numéro imprimé : son code généré suffit.
+     */
     public function getReferenceAttribute(): string
     {
+        if ($this->printed_number && $this->code) {
+            return $this->printed_number.'/'.$this->code;
+        }
+
         return $this->code ?? $this->printed_number ?? (string) $this->id;
     }
 }

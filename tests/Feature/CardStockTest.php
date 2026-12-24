@@ -99,8 +99,9 @@ class CardStockTest extends TestCase
         $this->assertSame($this->collector->id, $item->collector_id);
         $this->assertSame('1000/X', $sale->fresh()->code);
         $this->assertSame($item->id, $sale->fresh()->card_stock_item_id);
-        // Le code unique du carnet ne dépend pas du numéro imprimé.
-        $this->assertSame('EP-'.now()->format('ym').'-0001', $this->service->composeCode($item));
+        // Le code final suit le numéro corrigé ; la partie générée ne change pas.
+        $this->assertSame('EP-'.now()->format('ym').'-0001', $item->code);
+        $this->assertSame('1645/EP-'.now()->format('ym').'-0001', $this->service->composeCode($item));
         $movement = $item->movements()->where('action', 'update_number')->firstOrFail();
         $this->assertStringContainsString('1000', $movement->reason);
         $this->assertStringContainsString('1645', $movement->reason);
@@ -189,11 +190,11 @@ class CardStockTest extends TestCase
     public function test_resold_booklet_gets_a_resale_suffix(): void
     {
         $item = $this->receive()->items()->first();
-        MembershipCard::create(['member_id' => auth()->id(), 'code' => $item->code, 'currency' => 'CDF', 'price' => 1000,
+        MembershipCard::create(['member_id' => auth()->id(), 'code' => $item->reference, 'currency' => 'CDF', 'price' => 1000,
             'subscription_amount' => 100, 'start_date' => today(), 'end_date' => today()->addMonth(), 'card_type' => 'epargne',
             'cancelled_at' => now()]);
 
-        $this->assertSame($item->code.'-R1', $this->service->composeCode($item));
+        $this->assertSame('1000/EP-'.now()->format('ym').'-0001-R1', $this->service->composeCode($item));
     }
 
     public function test_migration_gives_a_code_to_every_existing_booklet_beyond_one_chunk(): void
@@ -238,6 +239,7 @@ class CardStockTest extends TestCase
         $item = $this->receive('CURRENT', 'simple')->items()->first();
         $this->assertNull($item->printed_number);
         $this->assertSame('SP-'.now()->format('ym').'-0001', $item->code);
+        $this->assertSame($item->code, $item->reference);
         $this->assertSame($item->code, $this->service->composeCode($item));
     }
 
@@ -251,7 +253,7 @@ class CardStockTest extends TestCase
         $this->service->move([$item->id], 'assign', $this->collector->id, 'Prospection');
         DB::transaction(function () use ($item) {
             $locked = $this->service->lockForSale($item->id, $this->collector->id, 'epargne');
-            $this->assertSame('EP-'.now()->format('ym').'-0001', $this->service->composeCode($locked));
+            $this->assertSame('1000/EP-'.now()->format('ym').'-0001', $this->service->composeCode($locked));
             $this->service->markSold($locked);
         });
         $this->assertSame('sold', $item->fresh()->status);
@@ -430,6 +432,21 @@ class CardStockTest extends TestCase
         $this->assertSame(2, $view->getData()['items']->total()); // le carnet vendu est exclu
     }
 
+    public function test_stock_search_finds_a_booklet_by_number_generated_code_or_final_code(): void
+    {
+        $item = $this->receive('LOT-A', 'epargne', 3001, 3003)->items()->orderBy('id')->first();
+        $code = 'EP-'.now()->format('ym').'-0001';
+        $this->assertSame('3001/'.$code, $item->reference);
+        $controller = new \App\Http\Controllers\CardStockController;
+        $search = fn ($term) => $controller->index(\Illuminate\Http\Request::create('/carnets-stock', 'GET', ['search' => $term]))
+            ->getData()['items']->pluck('id')->all();
+
+        foreach (['3001', $code, '3001/'.$code] as $term) {
+            $this->assertSame([$item->id], $search($term));
+        }
+        $this->assertSame([], $search('3002/'.$code));
+    }
+
     public function test_inactivity_filters_include_cutoff_dates_and_apply_to_stats_list_and_csv(): void
     {
         \Carbon\Carbon::setTestNow('2026-10-04 12:00:00');
@@ -535,8 +552,8 @@ class CardStockTest extends TestCase
         $component->subscription_amount = 2;
         $component->submit();
         $sale = MembershipCard::firstOrFail();
-        // Le code de la vente est le code unique du carnet, sans saisie manuelle.
-        $this->assertSame($item->code, $sale->code);
+        // Le code de la vente est le code final du carnet, sans saisie manuelle.
+        $this->assertSame('1000/'.$item->code, $sale->code);
         $this->assertNull($sale->manual_code);
         $this->assertSame($item->id, $sale->card_stock_item_id);
         $this->assertSame(auth()->id(), $sale->sold_by);

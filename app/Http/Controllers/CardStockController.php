@@ -36,6 +36,11 @@ class CardStockController extends Controller
                     $sale = fn ($q) => $q->where('code', 'like', $pattern)->orWhereHas('member', $person);
                     $query->where(function ($q) use ($term, $pattern, $person, $sale) {
                         $q->where('code', 'like', $pattern)->orWhere('printed_number', 'like', $pattern);
+                        if (str_contains($term, '/')) {
+                            // Code final : numéro imprimé / code généré.
+                            [$number, $code] = explode('/', $term, 2);
+                            $q->orWhere(fn ($q) => $q->where('printed_number', $number)->where('code', 'like', "%{$code}%"));
+                        }
                         if (ctype_digit($term)) {
                             $q->orWhere('id', $term);
                         }

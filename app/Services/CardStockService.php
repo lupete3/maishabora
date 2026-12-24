@@ -252,12 +252,12 @@ class CardStockService
     }
 
     /**
-     * Code enregistré sur la vente : le code unique du carnet.
+     * Code enregistré sur la vente : le code final du carnet (ex. 3001/EP-2612-0001).
      * Si ce carnet a déjà été vendu puis annulé, on ajoute -R1, -R2… pour garder chaque vente unique.
      */
     public function composeCode(CardStockItem $item): string
     {
-        $base = $item->code ?: $item->reference;
+        $base = $item->reference;
         $code = $base;
         for ($n = 1; MembershipCard::withoutGlobalScope('not_cancelled')->where('code', $code)->exists(); $n++) {
             $code = "{$base}-R{$n}";
