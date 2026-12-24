@@ -418,6 +418,8 @@ Le membre est prévenu d'un **dépôt** (ou d'une mise), d'un **retrait** (compt
 
 ### Mise en service
 
+Guide complet, avec le pas-à-pas Firebase et le dépannage : `docs/NOTIFICATIONS.md` dans le dépôt `maishabora-mobile`.
+
 1. `php artisan migrate` (deux nouvelles tables : `member_notifications`, `mobile_devices`).
 2. Console Firebase → Paramètres du projet → Comptes de service → **Générer une nouvelle clé privée**. Déposer le fichier sur le serveur dans `storage/app/firebase.json` (ignoré par Git, à ne jamais partager).
 3. Dans `.env` : `FIREBASE_CREDENTIALS=storage/app/firebase.json`, puis `php artisan config:clear`.
