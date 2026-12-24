@@ -5,7 +5,7 @@
         <div class="col-md-3"><label for="stock.blade-batch" class="form-label">Lot</label><select name="batch" class="form-select" id="stock.blade-batch"><option value="">Tous</option>@foreach($batches as $batch)<option value="{{ $batch->id }}" @selected(request('batch')==$batch->id)>{{ $batch->reference }} — {{ $batch->supplier }} ({{ $batch->quantity }})</option>@endforeach</select></div>
         <div class="col-12 mt-3"><label for="card-stock-search" class="form-label">Rechercher un carnet</label>
             <div class="input-group"><span class="input-group-text"><i class="bx bx-search" aria-hidden="true"></i></span>
-            <input type="search" id="card-stock-search" name="search" value="{{ request('search') }}" maxlength="100" class="form-control" placeholder="Numéro, ID, code de vente, membre, agent, lot ou fournisseur">
+            <input type="search" id="card-stock-search" name="search" value="{{ request('search') }}" maxlength="100" class="form-control" placeholder="Code carnet, numéro, ID, code de vente, membre, agent, lot ou fournisseur">
             <button type="submit" class="btn btn-primary">Rechercher</button></div>
             <small class="text-muted">Recherche dans tout le stock, en tenant compte des filtres sélectionnés.</small>
         </div>

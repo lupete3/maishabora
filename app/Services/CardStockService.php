@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CardBatch;
 use App\Models\CardStockItem;
+use App\Models\MembershipCard;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -40,8 +41,10 @@ class CardStockService
                 'number_start' => $data['card_type'] === 'epargne' ? $data['number_start'] : null,
                 'number_end' => $data['card_type'] === 'epargne' ? $data['number_end'] : null, 'created_by' => auth()->id(),
             ]);
+            $codes = $this->nextItemCodes($data['card_type'], $data['received_at'], $quantity);
             for ($i = 0; $i < $quantity; $i++) {
-                $item = $batch->items()->create(['card_type' => $data['card_type'], 'printed_number' => $data['card_type'] === 'epargne' ? (string) ((int) $data['number_start'] + $i) : null, 'status' => 'in_stock']);
+                $item = $batch->items()->create(['card_type' => $data['card_type'], 'printed_number' => $data['card_type'] === 'epargne' ? (string) ((int) $data['number_start'] + $i) : null, 'status' => 'in_stock',
+                    'code' => $codes[$i]]);
                 $this->record($item, 'receive', null, null);
             }
 
@@ -248,15 +251,46 @@ class CardStockService
         });
     }
 
-    public function composeCode(CardStockItem $item, ?string $manual): string
+    /**
+     * Code enregistré sur la vente : le code final du carnet (ex. 3001/EP-2612-0001).
+     * Si ce carnet a déjà été vendu puis annulé, on ajoute -R1, -R2… pour garder chaque vente unique.
+     */
+    public function composeCode(CardStockItem $item): string
     {
-        $manual = trim((string) $manual, " /\t\n\r\0\x0B");
-        $code = $item->reference.($manual !== '' ? '/'.$manual : '');
-        if (strlen($code) > 255 || preg_match('/[\x00-\x1F\x7F]/', $code)) {
-            throw ValidationException::withMessages(['code' => 'Le code est trop long ou contient des caractères invalides.']);
+        $base = $item->reference;
+        $code = $base;
+        for ($n = 1; MembershipCard::withoutGlobalScope('not_cancelled')->where('code', $code)->exists(); $n++) {
+            $code = "{$base}-R{$n}";
         }
 
         return $code;
+    }
+
+    /**
+     * Codes libres pour les carnets d'un lot reçu : EP-AAMM-0001 (épargne) ou SP-AAMM-0001 (simple),
+     * AAMM = année et mois de réception. Appelé dans la transaction de réception : le verrou
+     * sur la plage de codes sérialise les réceptions simultanées.
+     *
+     * @return string[]
+     */
+    private function nextItemCodes(string $cardType, string $receivedAt, int $quantity): array
+    {
+        $prefix = ($cardType === 'epargne' ? 'EP' : 'SP').'-'.date('ym', strtotime($receivedAt)).'-';
+        $seq = (int) CardStockItem::where('code', 'like', $prefix.'%')->lockForUpdate()
+            ->selectRaw('MAX(CAST(SUBSTRING(code, ?) AS UNSIGNED)) as seq', [strlen($prefix) + 1])->value('seq');
+        // Ne jamais reprendre un code déjà porté par une vente (anciennes ventes comprises).
+        $taken = array_flip(MembershipCard::withoutGlobalScope('not_cancelled')
+            ->where('code', 'like', $prefix.'%')->pluck('code')->all());
+
+        $codes = [];
+        while (count($codes) < $quantity) {
+            $code = $prefix.str_pad((string) ++$seq, 4, '0', STR_PAD_LEFT);
+            if (! isset($taken[$code])) {
+                $codes[] = $code;
+            }
+        }
+
+        return $codes;
     }
 
     private function record(CardStockItem $item, string $action, ?string $from, ?int $collector, ?string $reason = null): void

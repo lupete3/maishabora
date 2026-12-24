@@ -28,7 +28,7 @@ class PurchaseMembershipCard extends Component
     public $price_currency = 'CDF';
     public $price = 1000;
     public $subscription_amount = 0;
-    public $code; // Complément manuel ; la référence physique est reconstruite côté serveur.
+    public $code; // Ancien complément manuel : n'est plus saisi, le code vient du carnet choisi.
     public $stock_item_id;
     public $filterType = '30days';
     public $startDate;
@@ -72,7 +72,7 @@ class PurchaseMembershipCard extends Component
     protected $rules = [
         'agent_id' => 'required|exists:users,id',
         'member_id' => 'required|exists:users,id',
-        'code' => 'required|string|unique:membership_cards,code',
+        'stock_item_id' => 'required|integer|exists:card_stock_items,id',
         'currency' => 'required|string',
         'price' => 'required|numeric|min:0',
         'subscription_amount' => 'required|numeric|min:0',
@@ -181,9 +181,9 @@ class PurchaseMembershipCard extends Component
 
             $stockService = app(\App\Services\CardStockService::class);
             $stockItem = $stockService->lockForSale((int) $this->stock_item_id, (int) $this->agent_id, $this->card_type);
-            $finalCode = $stockService->composeCode($stockItem, $this->code);
+            $finalCode = $stockService->composeCode($stockItem);
             if (MembershipCard::withoutGlobalScope('not_cancelled')->where('code', $finalCode)->exists()) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['code' => 'Ce code existe déjà.']);
+                throw \Illuminate\Validation\ValidationException::withMessages(['stock_item_id' => 'Ce code existe déjà.']);
             }
             // Verrouiller les propriétaires avant de créer ou modifier leurs soldes.
             User::whereIn('id', [Auth::id(), 97])->orderBy('id')->lockForUpdate()->get();
@@ -230,7 +230,7 @@ class PurchaseMembershipCard extends Component
             // Création de la carte
             $card = MembershipCard::create([
                 'code' => $finalCode,
-                'manual_code' => trim((string) $this->code),
+                'manual_code' => null,
                 'card_stock_item_id' => $stockItem->id,
                 'sold_by' => Auth::id(),
                 'member_id' => $member->id,
@@ -340,8 +340,7 @@ class PurchaseMembershipCard extends Component
         $member = User::find($this->member_id);
         $this->selectedMemberName = $member ? "{$member->name} {$member->postnom}" : 'Inconnu';
         $this->finalCodeForm = app(\App\Services\CardStockService::class)->composeCode(
-            \App\Models\CardStockItem::find($this->stock_item_id),
-            $this->code
+            \App\Models\CardStockItem::findOrFail($this->stock_item_id)
         );
 
         $this->showConfirmationModal = true;
