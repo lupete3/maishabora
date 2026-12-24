@@ -6,6 +6,7 @@
 
 @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 <div class="card p-3 mb-3">
+@if($item->printed_number)<p>Numéro imprimé : {{ $item->printed_number }}</p>@endif
 <p>Lot : {{ $item->batch->reference }} → Fournisseur : {{ $item->batch->supplier }} → Réception : {{ $item->batch->received_at }}</p>
 <p>Type : {{ $item->card_type==='epargne' ? 'Épargne' : 'Compte courant' }} → Statut : <x-card-stock-status :status="$item->status" /> → Agent : {{ $item->collector?->name ?? '—' }}</p>
 @if($item->sale)<p>Membre : {{ $item->sale->member?->name }} → Code : {{ $item->sale->code }} → Prix : {{ $item->sale->price }} {{ $item->sale->currency }} → Mise : {{ $item->sale->subscription_amount }} {{ $item->sale->currency }}</p>@endif

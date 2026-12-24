@@ -43,12 +43,6 @@
                         </div>
 
                         <div class="col-md-3 mb-3">
-                            <label>Complément manuel du code (facultatif)</label>
-                            <input type="text" wire:model.live="code" class="form-control" />
-                            @error('code') <span class="text-danger">{{ $message }}</span> @enderror
-                        </div>
-
-                        <div class="col-md-3 mb-3">
                             <label>Devise des mises</label>
                             <select wire:model="currency" class="form-select">
                                 <option value="USD">USD</option>
@@ -101,7 +95,7 @@
                             </select>
                             @error('stock_item_id') <span class="text-danger">{{ $message }}</span> @enderror
                             @if($selectedStock = $availableStock->firstWhere('id', $stock_item_id))
-                                <div class="mt-2">Code final : <strong>{{ $selectedStock->reference }}{{ trim((string) $code, ' /') !== '' ? '/'.trim((string) $code, ' /') : '' }}</strong></div>
+                                <div class="mt-2">Code du carnet : <strong>{{ $selectedStock->reference }}</strong></div>
                             @endif
                         </div>
 

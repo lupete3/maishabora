@@ -72,6 +72,7 @@ class CardStockTest extends TestCase
         });
         (require database_path('migrations/2026_10_04_100000_create_card_stock_tables.php'))->up();
         (require database_path('migrations/2026_10_04_110000_archive_cancelled_card_stock_sales.php'))->up();
+        (require database_path('migrations/2026_12_24_100000_add_code_to_card_stock_items.php'))->up();
         (require database_path('migrations/2025_06_22_155658_create_daily_contributions_table.php'))->up();
         (require database_path('migrations/2025_06_29_094036_create_permission_tables.php'))->up();
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
@@ -98,7 +99,8 @@ class CardStockTest extends TestCase
         $this->assertSame($this->collector->id, $item->collector_id);
         $this->assertSame('1000/X', $sale->fresh()->code);
         $this->assertSame($item->id, $sale->fresh()->card_stock_item_id);
-        $this->assertSame('1645/Y', $this->service->composeCode($item, 'Y'));
+        // Le code unique du carnet ne dépend pas du numéro imprimé.
+        $this->assertSame('EP-'.now()->format('ym').'-0001', $this->service->composeCode($item));
         $movement = $item->movements()->where('action', 'update_number')->firstOrFail();
         $this->assertStringContainsString('1000', $movement->reason);
         $this->assertStringContainsString('1645', $movement->reason);
@@ -161,6 +163,54 @@ class CardStockTest extends TestCase
         $this->assertTrue($data['batches']->isEmpty());
     }
 
+    public function test_received_booklets_get_unique_sequential_codes_per_month_and_type(): void
+    {
+        $ym = now()->format('ym');
+        $first = $this->receive('LOT-A', 'epargne', 1000, 1002)->items()->orderBy('id')->pluck('code')->all();
+        $second = $this->receive('LOT-B', 'epargne', 2000, 2001)->items()->orderBy('id')->pluck('code')->all();
+        $simple = $this->receive('LOT-C', 'simple')->items()->orderBy('id')->pluck('code')->all();
+
+        $this->assertSame(["EP-{$ym}-0001", "EP-{$ym}-0002", "EP-{$ym}-0003"], $first);
+        $this->assertSame(["EP-{$ym}-0004", "EP-{$ym}-0005"], $second);
+        $this->assertSame(["SP-{$ym}-0001", "SP-{$ym}-0002", "SP-{$ym}-0003"], $simple);
+    }
+
+    public function test_generator_skips_codes_already_used_by_a_sale(): void
+    {
+        $ym = now()->format('ym');
+        MembershipCard::create(['member_id' => auth()->id(), 'code' => "SP-{$ym}-0001", 'currency' => 'USD', 'price' => 1,
+            'subscription_amount' => 0, 'start_date' => today(), 'end_date' => today()->addMonth(), 'card_type' => 'simple']);
+
+        $codes = $this->receive('LOT-S', 'simple')->items()->orderBy('id')->pluck('code')->all();
+
+        $this->assertSame(["SP-{$ym}-0002", "SP-{$ym}-0003", "SP-{$ym}-0004"], $codes);
+    }
+
+    public function test_resold_booklet_gets_a_resale_suffix(): void
+    {
+        $item = $this->receive()->items()->first();
+        MembershipCard::create(['member_id' => auth()->id(), 'code' => $item->code, 'currency' => 'CDF', 'price' => 1000,
+            'subscription_amount' => 100, 'start_date' => today(), 'end_date' => today()->addMonth(), 'card_type' => 'epargne',
+            'cancelled_at' => now()]);
+
+        $this->assertSame($item->code.'-R1', $this->service->composeCode($item));
+    }
+
+    public function test_migration_gives_a_code_to_every_existing_booklet_beyond_one_chunk(): void
+    {
+        $batch = $this->receive('LOT-OLD', 'simple');
+        $migration = require database_path('migrations/2026_12_24_100000_add_code_to_card_stock_items.php');
+        $migration->down();
+        foreach (array_chunk(array_fill(0, 1200, ['card_batch_id' => $batch->id, 'card_type' => 'simple', 'status' => 'in_stock']), 200) as $rows) {
+            DB::table('card_stock_items')->insert($rows);
+        }
+
+        $migration->up();
+
+        $this->assertSame(0, DB::table('card_stock_items')->whereNull('code')->count());
+        $this->assertSame(1203, DB::table('card_stock_items')->distinct()->count('code'));
+    }
+
     private function receive(string $reference = 'LOT-1', string $type = 'epargne', int $start = 1000, int $end = 1002)
     {
         return $this->service->receive(['reference' => $reference, 'supplier' => 'Supplier', 'received_at' => now()->toDateString(),
@@ -187,8 +237,8 @@ class CardStockTest extends TestCase
     {
         $item = $this->receive('CURRENT', 'simple')->items()->first();
         $this->assertNull($item->printed_number);
-        $this->assertSame($item->id.'/26.4/1641', $this->service->composeCode($item, ' /26.4/1641/ '));
-        $this->assertSame((string) $item->id, $this->service->composeCode($item, null));
+        $this->assertSame('SP-'.now()->format('ym').'-0001', $item->code);
+        $this->assertSame($item->code, $this->service->composeCode($item));
     }
 
     public function test_distribution_transfer_return_and_sale_are_traced(): void
@@ -201,7 +251,7 @@ class CardStockTest extends TestCase
         $this->service->move([$item->id], 'assign', $this->collector->id, 'Prospection');
         DB::transaction(function () use ($item) {
             $locked = $this->service->lockForSale($item->id, $this->collector->id, 'epargne');
-            $this->assertSame('1000/26.4/1641', $this->service->composeCode($locked, '26.4/1641'));
+            $this->assertSame('EP-'.now()->format('ym').'-0001', $this->service->composeCode($locked));
             $this->service->markSold($locked);
         });
         $this->assertSame('sold', $item->fresh()->status);
@@ -483,10 +533,11 @@ class CardStockTest extends TestCase
         $component->currency = 'USD';
         $component->price = 1;
         $component->subscription_amount = 2;
-        $component->code = '26.4/1641';
         $component->submit();
         $sale = MembershipCard::firstOrFail();
-        $this->assertSame('1000/26.4/1641', $sale->code);
+        // Le code de la vente est le code unique du carnet, sans saisie manuelle.
+        $this->assertSame($item->code, $sale->code);
+        $this->assertNull($sale->manual_code);
         $this->assertSame($item->id, $sale->card_stock_item_id);
         $this->assertSame(auth()->id(), $sale->sold_by);
         $this->assertSame('sold', $item->fresh()->status);

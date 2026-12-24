@@ -35,7 +35,7 @@ class CardStockController extends Controller
                         ->orWhere('prenom', 'like', $pattern)->orWhere('code', 'like', $pattern);
                     $sale = fn ($q) => $q->where('code', 'like', $pattern)->orWhereHas('member', $person);
                     $query->where(function ($q) use ($term, $pattern, $person, $sale) {
-                        $q->where('printed_number', 'like', $pattern);
+                        $q->where('code', 'like', $pattern)->orWhere('printed_number', 'like', $pattern);
                         if (ctype_digit($term)) {
                             $q->orWhere('id', $term);
                         }
@@ -194,9 +194,9 @@ class CardStockController extends Controller
         return response()->streamDownload(function () use ($query) {
             $stream = fopen('php://output', 'w');
             fwrite($stream, "\xEF\xBB\xBF");
-            fputcsv($stream, ['ID', 'Référence', 'Type', 'Lot', 'Fournisseur', 'Statut', 'Agent', 'Membre', 'Code vendu', 'Prix', 'Devise', 'Mise', 'Date vente', 'Annulée', 'Codes des ventes annulees'], ';');
+            fputcsv($stream, ['ID', 'Code carnet', 'N° imprimé', 'Type', 'Lot', 'Fournisseur', 'Statut', 'Agent', 'Membre', 'Code vendu', 'Prix', 'Devise', 'Mise', 'Date vente', 'Annulée', 'Codes des ventes annulees'], ';');
             foreach ($query->orderBy('id')->lazy(500) as $item) {
-                $row = [$item->id, $item->reference, $item->card_type, $item->batch->reference, $item->batch->supplier,
+                $row = [$item->id, $item->reference, $item->printed_number, $item->card_type, $item->batch->reference, $item->batch->supplier,
                     \App\Support\CardStockLabels::status($item->status), $item->collector?->name, $item->sale?->member?->name, $item->sale?->code,
                     $item->sale?->price, $item->sale?->currency, $item->sale?->subscription_amount,
                     $item->sale?->created_at, $item->sale?->cancelled_at, $item->cancelledSales->pluck('code')->implode(' | ')];

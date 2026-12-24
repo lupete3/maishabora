@@ -37,6 +37,6 @@ class CardStockItem extends Model
 
     public function getReferenceAttribute(): string
     {
-        return $this->printed_number ?? (string) $this->id;
+        return $this->code ?? $this->printed_number ?? (string) $this->id;
     }
 }
