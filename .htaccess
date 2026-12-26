@@ -1,0 +1,6 @@
+# Hébergement dont la racine web est la racine du projet (Hostinger, public_html) :
+# tout passe par public/. Évite l'erreur 403 et empêche d'ouvrir .env ou les sauvegardes.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
