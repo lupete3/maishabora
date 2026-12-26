@@ -104,8 +104,8 @@
     <script src="{{ asset('/') }}assets/vendor/js/menu.js"></script>
     <!-- endbuild -->
 
-    <!-- Vendors JS -->
-    <script src="{{ asset('/') }}assets/vendor/libs/apex-charts/apexcharts.js"></script>
+    {{-- ApexCharts : ne pas recharger ici assets/vendor/libs/apex-charts/apexcharts.js (3.28.3).
+         Il entre en conflit avec la version de resources/js/app.js et aucun graphique ne s'affiche. --}}
 
     <!-- Main JS -->
     <script src="{{ asset('assets/js/main.js') }}?v={{ filemtime(public_path('assets/js/main.js')) }}"></script>
