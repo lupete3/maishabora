@@ -1,0 +1,10 @@
+# Hébergement dont la racine web est la racine du projet (Hostinger, public_html).
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Empêche les boucles si “public” est déjà dans l’URL
+    RewriteCond %{REQUEST_URI} !^/public/
+
+    # Redirige toutes les requêtes vers public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
