@@ -5,6 +5,13 @@ use Illuminate\Http\Request;
 
 define('LARAVEL_START', microtime(true));
 
+// Tant que Laravel n'a pas pris la main, PHP ne doit rien écrire dans la réponse :
+// un simple avertissement (PHP 8.5) placé devant le JSON de Livewire bloque la
+// pagination, les filtres et tous les boutons. Laravel rétablit ensuite sa propre
+// gestion des erreurs. Voir docs/livewire-php-8.5.md
+ini_set('display_errors', '0');
+error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
+
 // Determine if the application is in maintenance mode...
 if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php')) {
     require $maintenance;
