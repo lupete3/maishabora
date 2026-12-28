@@ -150,7 +150,11 @@ class CaptureTest extends TestCase
         $this->post('/captures', ['libelle' => 'Second', 'jour' => 'aujourdhui']);
         [$a, $b] = Capture::orderBy('id')->get()->all();
 
-        $this->get("/captures/{$b->id}?avec={$a->id}")->assertOk()->assertSee('Second')->assertSee('1 400,00')->assertSee('42,86 %')->assertSee('Évolution CDF');
+        $this->get("/captures/{$b->id}?avec={$a->id}")->assertOk()->assertSee('Second')->assertSee('1 400,00')->assertSee('42,86 %')->assertSee('Évolution CDF')
+            // Résumé : 42,9 % de retard et 3 700 en caisse pour 10 000 de dépôts
+            ->assertSee('Critique')->assertSee('au moins le double du maximum de 5 %')->assertSee('37,0 %')->assertSee('Sans changement');
+        $pdf = $this->get("/captures/{$b->id}/pdf?avec={$a->id}")->assertOk()->assertDownload("capture-{$b->id}-2026-12-31.pdf");
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
         $this->get('/captures?annee=2026')->assertOk()->assertSee('Premier');
         $this->get('/captures?annee=2025')->assertOk()->assertDontSee('Premier');
 

@@ -31,17 +31,17 @@ class CaptureService
 
     /** Situation à la date de la capture. unite : montant (par devise), nombre_devise ou nombre. */
     public const SITUATION = [
-        'encours' => ['Encours de crédit (capital restant dû)', 'montant'],
+        'encours' => ['Argent prêté, pas encore remboursé (encours)', 'montant'],
         'interets_a_recevoir' => ['Intérêts restant à payer', 'montant'],
         'penalites_a_recevoir' => ['Pénalités restant à payer', 'montant'],
         'credits_en_cours' => ['Crédits en cours', 'nombre_devise'],
         'emprunteurs' => ['Emprunteurs', 'nombre_devise'],
         'credits_en_retard' => ['Crédits en retard', 'nombre_devise'],
-        'risque_1' => ['Encours à risque, plus de 1 jour (PAR 1)', 'montant'],
-        'risque_30' => ['Encours à risque, plus de 30 jours (PAR 30)', 'montant'],
-        'risque_90' => ['Encours à risque, plus de 90 jours (PAR 90)', 'montant'],
-        'depots_dus' => ['Dépôts dus aux clients', 'montant'],
-        'soldes_negatifs' => ['Soldes clients négatifs', 'montant'],
+        'risque_1' => ['Encours des crédits en retard de plus de 1 jour (PAR 1)', 'montant'],
+        'risque_30' => ['Encours des crédits en retard de plus de 30 jours (PAR 30)', 'montant'],
+        'risque_90' => ['Encours des crédits en retard de plus de 90 jours (PAR 90)', 'montant'],
+        'depots_dus' => ['Argent confié par les clients (dépôts)', 'montant'],
+        'soldes_negatifs' => ['Comptes clients à découvert', 'montant'],
         'epargnants' => ['Comptes clients avec un solde positif', 'nombre_devise'],
         'caisse_centrale' => ['Caisse centrale', 'montant'],
         'caisses_agents' => ['Caisses des agents', 'montant'],
@@ -51,8 +51,8 @@ class CaptureService
 
     /** Activité cumulée du mois et de l'année, mesurée par ObjectifProgressService. */
     public const ACTIVITE = [
-        'collecte_totale' => ['Collecte', 'montant'],
-        'retraits_montant' => ['Retraits', 'montant'],
+        'collecte_totale' => ['Argent déposé par les clients (collecte)', 'montant'],
+        'retraits_montant' => ['Argent retiré par les clients', 'montant'],
         'credits_montant' => ['Crédits octroyés', 'montant'],
         'remboursements_capital' => ['Capital remboursé', 'montant'],
         'interets_encaisses' => ['Intérêts encaissés', 'montant'],

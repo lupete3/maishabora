@@ -28,12 +28,27 @@ Une capture **ne modifie aucune opération** : elle écrit seulement dans les ta
 - Les lignes copiées n'ont pas de clé étrangère vers les clients ou crédits : supprimer un client ne change pas une capture.
 - Les dates sont en `DATETIME`, car `TIMESTAMP` s'arrête en 2038.
 
+## Lecture de la page et PDF
+La page et le PDF (« Télécharger en PDF », `/captures/{id}/pdf`) montrent les mêmes blocs numérotés, préparés par `App\Support\CaptureRapport`. Les chiffres enregistrés ne sont jamais modifiés ; seul l'affichage est calculé.
+
+- **L'essentiel** (`App\Support\CaptureResume`) : six chiffres clés par devise, une phrase à règle fixe et un signal.
+- **Seuils des signaux** : à faire relire par le comptable avant tout usage officiel.
+
+| Signal | Vert | Orange | Rouge | Source |
+|---|---|---|---|---|
+| Crédits en retard de plus de 30 jours | moins de 5 % | 5 à moins de 10 % | 10 % et plus | 5 % : instruction 004 de la BCC (14/04/2012) ; 10 % : réglage de l'application |
+| Argent en caisse / dépôts | 20 % et plus | 10 à moins de 20 % | moins de 10 % | 20 % : d'après l'instruction 002 de la BCC, calcul simplifié sans les banques ; 10 % : réglage de l'application |
+
+- **Vraies caisses et comptes internes** : `agent_accounts` contient aussi des comptes de suivi (intérêts, pénalités, commissions, charges, retenues, mutuelle, adhésion). Ils sont affichés à part et exclus de l'argent disponible. Ils sont reconnus par leur identifiant technique ou par un nom commençant par COMPTE, COMMISSION ou RETENU (`CaptureRapport::estCompteInterne`). L'indicateur enregistré `caisses_agents` reste le total des deux. Le tableau de bord décisionnel, lui, additionne encore les deux.
+- **Sans agent** : ligne ajoutée au tableau par agent pour que son total soit celui de l'institution.
+
 ## Le 31 décembre
 1. Clôtures des caisses, puis traitement automatique des retards terminé.
 2. Prendre la capture, puis noter l'argent compté et les soldes des banques dans « Montants constatés ».
 3. Télécharger ensuite la sauvegarde complète : elle contiendra aussi la capture.
 
 ## Vérifié
+- `tests/Unit/CaptureResumeTest.php` : seuils, signaux et séparation des comptes internes.
 - `tests/Feature/CaptureTest.php`, sous SQLite et sous MariaDB 10.11.
 - Volume d'essai sous MariaDB : 5 000 crédits, 60 000 échéances, 20 000 comptes et 400 000 opérations capturés en 8 secondes environ, avec 42 Mo de mémoire.
 
