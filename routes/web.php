@@ -204,6 +204,15 @@ Route::middleware(['auth', 'check.status', 'auth.session', 'permission:exporter-
         ->name('sauvegarde.creer');
 });
 
+// Captures : photo datée des crédits, comptes, caisses et chiffres clés
+Route::middleware(['auth', 'check.status', 'auth.session', 'permission:capturer-situation'])->prefix('captures')->name('captures.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\CaptureController::class, 'index'])->name('index');
+    Route::post('/', [\App\Http\Controllers\CaptureController::class, 'store'])->name('store');
+    Route::get('/{capture}', [\App\Http\Controllers\CaptureController::class, 'show'])->name('show');
+    Route::post('/{capture}/releves', [\App\Http\Controllers\CaptureController::class, 'storeReleve'])->name('releves.store');
+    Route::post('/{capture}/releves/{releve}/annuler', [\App\Http\Controllers\CaptureController::class, 'cancelReleve'])->name('releves.cancel');
+});
+
 // Classement des titulaires : client réel, compte interne ou de test (rapport /comptes-membres)
 Route::middleware(['auth', 'check.status', 'auth.session', 'permission:classer-titulaires-comptes'])->group(function () {
     Route::get('/comptes-membres/classement', [MemberDetailsController::class, 'classementTitulaires'])->name('member.accounts.classement');
