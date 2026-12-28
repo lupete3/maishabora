@@ -458,6 +458,15 @@
             </li>
         @endcan
 
+        @can('capturer-situation')
+            <li class="menu-item @if (request()->routeIs('captures.*')) active @endif">
+                <a href="{{ route('captures.index') }}" class="menu-link">
+                    <i class="menu-icon tf-icons bx bx-camera"></i>
+                    <div data-i18n="Analytics">Captures de la situation</div>
+                </a>
+            </li>
+        @endcan
+
         @can('afficher-logs', App\Models\User::class)
             <li class="menu-item @if (request()->is('ai/reports/*')) active open @endif" wire:ignore.self>
                 <a class="menu-link menu-toggle">
