@@ -18,7 +18,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use RuntimeException;
 
-/** Captures de la situation (permission capturer-situation, vérifiée sur les routes). */
+/**
+ * Captures de la situation. Permissions vérifiées sur les routes :
+ * voir-captures (chiffres et PDF), capturer-situation (prendre), saisir-argent-compte (montants constatés).
+ */
 class CaptureController extends Controller
 {
     public function index(Request $request, CaptureFinDeMoisService $finDeMois)
@@ -63,7 +66,8 @@ class CaptureController extends Controller
 
         UserLogHelper::log_user_activity('Capture_situation', "Capture n° {$capture->id} « {$capture->libelle} » au {$capture->date_situation->format('d/m/Y')}");
 
-        return redirect()->route('captures.show', $capture)->with('success', 'Capture enregistrée.');
+        return ($request->user()->can('voir-captures') ? redirect()->route('captures.show', $capture) : redirect()->route('captures.index'))
+            ->with('success', 'Capture enregistrée.');
     }
 
     public function show(Request $request, Capture $capture)
@@ -84,6 +88,15 @@ class CaptureController extends Controller
             ->download("capture-{$capture->id}-{$capture->date_situation->format('Y-m-d')}.pdf");
     }
 
+    /** Saisie de l'argent compté, sans aucun chiffre de la capture. */
+    public function saisie(Request $request, Capture $capture)
+    {
+        return view('captures.saisie', [
+            'capture' => $capture,
+            'releves' => $capture->releves()->where('saisi_par', $request->user()->id)->orderBy('id')->get(),
+        ]);
+    }
+
     public function storeReleve(Request $request, Capture $capture)
     {
         $donnees = $request->validate([
@@ -101,20 +114,27 @@ class CaptureController extends Controller
         ]);
         UserLogHelper::log_user_activity('Capture_situation', "Relevé « {$donnees['libelle']} » ajouté à la capture n° {$capture->id}");
 
-        return redirect()->route('captures.show', $capture)->with('success', 'Relevé ajouté.');
+        return $this->retourReleves($request, $capture)->with('success', 'Relevé ajouté.');
     }
 
     /** Un relevé erroné est barré, jamais effacé. */
     public function cancelReleve(Request $request, Capture $capture, CaptureReleve $releve)
     {
         abort_unless($releve->capture_id === $capture->id, 404);
+        // Sans le droit de voir la capture, on n'annule que ses propres saisies
+        abort_unless($request->user()->can('voir-captures') || (int) $releve->saisi_par === (int) $request->user()->id, 403);
 
         if (! $releve->annule_a) {
             $releve->update(['annule_a' => now(), 'annule_par_nom' => $request->user()->name]);
             UserLogHelper::log_user_activity('Capture_situation', "Relevé « {$releve->libelle} » annulé sur la capture n° {$capture->id}");
         }
 
-        return redirect()->route('captures.show', $capture)->with('success', 'Relevé annulé.');
+        return $this->retourReleves($request, $capture)->with('success', 'Relevé annulé.');
+    }
+
+    private function retourReleves(Request $request, Capture $capture)
+    {
+        return redirect()->route($request->user()->can('voir-captures') ? 'captures.show' : 'captures.saisie', $capture);
     }
 
     /** Tout ce que montrent la page et le PDF. */

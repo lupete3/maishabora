@@ -141,7 +141,7 @@ class CaptureTest extends TestCase
         $this->actingAs($this->agent)->get('/captures')->assertForbidden();
 
         $comptable = $this->personne('Comptable', ['role' => 'comptable']);
-        $comptable->assignRole(Role::findOrCreate('Comptable')->givePermissionTo('capturer-situation'));
+        $comptable->assignRole(Role::findOrCreate('Comptable')->givePermissionTo('capturer-situation', 'voir-captures', 'saisir-argent-compte'));
         $this->flushSession();
         $this->actingAs($comptable);
 
@@ -171,6 +171,59 @@ class CaptureTest extends TestCase
         return (float) DB::table('capture_indicateurs')->where('capture_id', $capture->id)
             ->where('code', $code)->where('periode', $periode)
             ->where('devise', $devise)->where('agent_id', $agent)->sole()->valeur;
+    }
+
+    public function test_prendre_ou_saisir_ne_donne_pas_acces_aux_chiffres(): void
+    {
+        $capture = app(CaptureService::class)->prendre('Fin 2026');
+        $autre = $capture->releves()->create(['nature' => 'caisse_agent', 'libelle' => 'Caisse du collègue', 'devise' => 'CDF', 'montant' => 4321, 'saisi_par' => $this->agent->id, 'saisi_par_nom' => 'Agent', 'saisi_a' => now()]);
+
+        $preneur = $this->personne('Preneur', ['role' => 'caissier']);
+        $preneur->assignRole(Role::findOrCreate('Preneur')->givePermissionTo('capturer-situation'));
+        $this->actingAs($preneur);
+        $this->get('/captures')->assertOk()->assertSee('Prendre une capture')->assertDontSee('Consulter');
+        $this->post('/captures', ['libelle' => 'Du caissier', 'jour' => 'aujourdhui'])->assertRedirect('/captures');
+        foreach (['', '/pdf', '/saisie'] as $page) {
+            $this->get("/captures/{$capture->id}{$page}")->assertForbidden();
+        }
+        $this->post("/captures/{$capture->id}/releves", [])->assertForbidden();
+
+        $compteur = $this->personne('Compteur', ['role' => 'caissier']);
+        $compteur->assignRole(Role::findOrCreate('Compteur')->givePermissionTo('saisir-argent-compte'));
+        $this->flushSession();
+        $this->actingAs($compteur);
+        $this->get('/captures')->assertOk()->assertDontSee('Prendre une capture');
+        $this->post('/captures', ['libelle' => 'X', 'jour' => 'aujourdhui'])->assertForbidden();
+        $this->get("/captures/{$capture->id}")->assertForbidden();
+        $this->get("/captures/{$capture->id}/pdf")->assertForbidden();
+        $this->post("/captures/{$capture->id}/releves", ['nature' => 'caisse_agent', 'libelle' => 'Ma caisse', 'devise' => 'CDF', 'montant' => '700'])
+            ->assertSessionHasNoErrors()->assertRedirect("/captures/{$capture->id}/saisie");
+        $this->get("/captures/{$capture->id}/saisie")->assertOk()->assertSee('Ma caisse')->assertDontSee('Caisse du collègue')->assertDontSee('1 400,00');
+        $this->post("/captures/{$capture->id}/releves/{$autre->id}/annuler")->assertForbidden();
+
+        $lecteur = $this->personne('Lecteur', ['role' => 'comptable']);
+        $lecteur->assignRole(Role::findOrCreate('Lecteur')->givePermissionTo('voir-captures'));
+        $this->flushSession();
+        $this->actingAs($lecteur)->get("/captures/{$capture->id}")->assertOk()->assertSee('Caisse du collègue')->assertDontSee('releve-libelle', false);
+        $this->post("/captures/{$capture->id}/releves/{$autre->id}/annuler")->assertForbidden();
+    }
+
+    public function test_la_separation_des_permissions_ne_retire_aucun_acces(): void
+    {
+        $migration = require database_path('migrations/2026_12_28_170000_split_capture_permissions.php');
+        $migration->down();
+        $role = Role::findOrCreate('Comptable')->givePermissionTo('capturer-situation');
+        $this->agent->givePermissionTo('capturer-situation');
+        $caissier = Role::findOrCreate('Caissier');
+
+        $migration->up();
+        $migration->up();
+
+        foreach (['voir-captures', 'saisir-argent-compte', 'capturer-situation'] as $permission) {
+            $this->assertTrue($role->fresh()->hasPermissionTo($permission));
+            $this->assertTrue($this->agent->fresh()->hasPermissionTo($permission));
+            $this->assertFalse($caissier->fresh()->hasPermissionTo($permission));
+        }
     }
 
     private function personne(string $nom, array $plus = []): User

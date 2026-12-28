@@ -11,6 +11,9 @@
         à cet instant. Elle ne change plus ensuite et ne modifie aucune opération.
     </p>
 
+    @if (session('success'))
+        <div class="alert alert-success">{{ session('success') }}</div>
+    @endif
     @if (session('error'))
         <div class="alert alert-warning">{{ session('error') }}</div>
     @endif
@@ -24,6 +27,7 @@
         <div class="alert alert-warning">{{ $errors->first() }}</div>
     @endif
 
+    @can('capturer-situation')
     <div class="card mb-4">
         <div class="card-header"><h5 class="mb-0">Prendre une capture</h5></div>
         <div class="card-body">
@@ -52,6 +56,7 @@
             </p>
         </div>
     </div>
+    @endcan
 
     <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -72,9 +77,11 @@
                         <th>Situation au</th>
                         <th>Nom</th>
                         <th>Prise le</th>
-                        <th class="text-end">Crédits</th>
-                        <th class="text-end">Comptes</th>
-                        <th class="text-end">Caisses</th>
+                        @can('voir-captures')
+                            <th class="text-end">Crédits</th>
+                            <th class="text-end">Comptes</th>
+                            <th class="text-end">Caisses</th>
+                        @endcan
                         <th></th>
                     </tr>
                 </thead>
@@ -84,10 +91,18 @@
                             <td class="text-nowrap">{{ $c->date_situation->format('d/m/Y') }}</td>
                             <td>{{ $c->libelle }}</td>
                             <td class="small">{{ $c->prise_a->format('d/m/Y H:i') }}@if ($c->prise_par_nom), {{ $c->prise_par_nom }}@endif</td>
-                            <td class="text-end">{{ number_format($c->nb_credits, 0, ',', ' ') }}</td>
-                            <td class="text-end">{{ number_format($c->nb_comptes, 0, ',', ' ') }}</td>
-                            <td class="text-end">{{ $c->nb_caisses }}</td>
-                            <td class="text-end"><a href="{{ route('captures.show', $c) }}" class="btn btn-sm btn-outline-primary">Consulter</a></td>
+                            @can('voir-captures')
+                                <td class="text-end">{{ number_format($c->nb_credits, 0, ',', ' ') }}</td>
+                                <td class="text-end">{{ number_format($c->nb_comptes, 0, ',', ' ') }}</td>
+                                <td class="text-end">{{ $c->nb_caisses }}</td>
+                            @endcan
+                            <td class="text-end">
+                                @can('voir-captures')
+                                    <a href="{{ route('captures.show', $c) }}" class="btn btn-sm btn-outline-primary">Consulter</a>
+                                @elsecan('saisir-argent-compte')
+                                    <a href="{{ route('captures.saisie', $c) }}" class="btn btn-sm btn-outline-primary">Saisir l'argent compté</a>
+                                @endcan
+                            </td>
                         </tr>
                     @empty
                         <tr><td colspan="7" class="text-center text-muted py-4">Aucune capture pour l'instant.</td></tr>

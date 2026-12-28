@@ -1,6 +1,14 @@
 # Captures de la situation (28/12/2026)
 
-Page : **Captures de la situation** (menu) → `/captures`. Permission `capturer-situation`, attribuée par la migration aux rôles Admin, Comptable et SUPER IT.
+Page : **Captures de la situation** (menu) → `/captures`. Trois permissions, à cocher dans **Gestion Rôles** (`/roles`) :
+
+| Permission | Donne le droit de |
+|---|---|
+| `voir-captures` | voir les chiffres de toute l'institution, comparer, télécharger le PDF |
+| `capturer-situation` | prendre une capture |
+| `saisir-argent-compte` | noter l'argent compté et annuler une saisie |
+
+Sans `voir-captures`, aucun chiffre de la capture n'est accessible, même par l'adresse directe : la personne voit la liste des captures (date, nom, auteur) et seulement ses propres saisies. La migration donne les deux nouvelles permissions à ceux qui avaient déjà `capturer-situation` (Admin, Comptable, SUPER IT) ; le rôle Caissier n'en reçoit aucune.
 
 ## À quoi ça sert
 Les soldes, l'encours, les retards et l'agent responsable d'un client ne sont gardés dans l'application qu'à leur valeur actuelle. Une capture en garde une photo datée, qui ne change plus. Les futurs rapports annuels liront ces photos au lieu de tout recalculer.

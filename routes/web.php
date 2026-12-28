@@ -205,13 +205,15 @@ Route::middleware(['auth', 'check.status', 'auth.session', 'permission:exporter-
 });
 
 // Captures : photo datée des crédits, comptes, caisses et chiffres clés
-Route::middleware(['auth', 'check.status', 'auth.session', 'permission:capturer-situation'])->prefix('captures')->name('captures.')->group(function () {
+// Trois permissions : voir les chiffres, prendre une capture, saisir l'argent compté
+Route::middleware(['auth', 'check.status', 'auth.session', 'permission:voir-captures|capturer-situation|saisir-argent-compte'])->prefix('captures')->name('captures.')->group(function () {
     Route::get('/', [\App\Http\Controllers\CaptureController::class, 'index'])->name('index');
-    Route::post('/', [\App\Http\Controllers\CaptureController::class, 'store'])->name('store');
-    Route::get('/{capture}', [\App\Http\Controllers\CaptureController::class, 'show'])->name('show');
-    Route::get('/{capture}/pdf', [\App\Http\Controllers\CaptureController::class, 'pdf'])->name('pdf');
-    Route::post('/{capture}/releves', [\App\Http\Controllers\CaptureController::class, 'storeReleve'])->name('releves.store');
-    Route::post('/{capture}/releves/{releve}/annuler', [\App\Http\Controllers\CaptureController::class, 'cancelReleve'])->name('releves.cancel');
+    Route::post('/', [\App\Http\Controllers\CaptureController::class, 'store'])->name('store')->middleware('permission:capturer-situation');
+    Route::get('/{capture}', [\App\Http\Controllers\CaptureController::class, 'show'])->name('show')->middleware('permission:voir-captures');
+    Route::get('/{capture}/pdf', [\App\Http\Controllers\CaptureController::class, 'pdf'])->name('pdf')->middleware('permission:voir-captures');
+    Route::get('/{capture}/saisie', [\App\Http\Controllers\CaptureController::class, 'saisie'])->name('saisie')->middleware('permission:saisir-argent-compte');
+    Route::post('/{capture}/releves', [\App\Http\Controllers\CaptureController::class, 'storeReleve'])->name('releves.store')->middleware('permission:saisir-argent-compte');
+    Route::post('/{capture}/releves/{releve}/annuler', [\App\Http\Controllers\CaptureController::class, 'cancelReleve'])->name('releves.cancel')->middleware('permission:saisir-argent-compte');
 });
 
 // Classement des titulaires : client réel, compte interne ou de test (rapport /comptes-membres)
