@@ -22,11 +22,27 @@ class WeeklyManagementReportService
     private const WITHDRAWAL_TYPES = ['retrait', 'retrait_carte_adhesion'];
     private const CURRENCIES = ['CDF', 'USD'];
 
-    public function build(?string $startDate = null, ?string $endDate = null): array
-    {
+    /**
+     * Rapport de la période $startDate - $endDate (par défaut : la dernière semaine terminée),
+     * comparée à $compareStartDate - $compareEndDate (par défaut : la période juste avant).
+     */
+    public function build(
+        ?string $startDate = null,
+        ?string $endDate = null,
+        ?string $compareStartDate = null,
+        ?string $compareEndDate = null
+    ): array {
         [$start, $end] = $this->resolvePeriod($startDate, $endDate);
-        $previousStart = $start->copy()->subDays(7);
-        $previousEnd = $end->copy()->subDays(7);
+        if ($compareStartDate && $compareEndDate) {
+            $previousStart = Carbon::parse($compareStartDate)->startOfDay();
+            $previousEnd = Carbon::parse($compareEndDate)->endOfDay();
+        } else {
+            // Recul d'un nombre entier de semaines : mêmes jours de la semaine, sans chevauchement.
+            $days = (int) $start->diffInDays($end->copy()->startOfDay()) + 1;
+            $shift = (int) ceil($days / 7) * 7;
+            $previousStart = $start->copy()->subDays($shift);
+            $previousEnd = $end->copy()->subDays($shift);
+        }
 
         $current = $this->periodData($start, $end);
         $previous = $this->periodData($previousStart, $previousEnd);
@@ -47,7 +63,33 @@ class WeeklyManagementReportService
             'current' => $current,
             'previous' => $previous,
             'variations' => $this->variations($current, $previous),
+            'warnings' => $this->warnings($start, $end, $previousStart, $previousEnd),
         ];
+    }
+
+    /** Ce qui peut fausser la lecture de l'évolution entre les deux périodes. */
+    private function warnings(Carbon $start, Carbon $end, Carbon $previousStart, Carbon $previousEnd): array
+    {
+        if ($start->equalTo($previousStart) && $end->isSameDay($previousEnd)) {
+            return ['Les deux périodes choisies sont identiques : aucune évolution ne peut apparaître.'];
+        }
+
+        $warnings = [];
+        if ($start->lte($previousEnd) && $previousStart->lte($end)) {
+            $warnings[] = 'Les deux périodes ont des jours en commun, comptés dans chacune.';
+        }
+
+        // Jours ouvrables réellement écoulés : une période en cours n'est pas encore complète.
+        $today = now()->endOfDay();
+        $days = $this->businessDays($start, $end->copy()->min($today));
+        $previousDays = $this->businessDays($previousStart, $previousEnd->copy()->min($today));
+        if ($end->gt($today) || $previousEnd->gt($today)) {
+            $warnings[] = "Une des périodes n'est pas terminée : {$days} jours ouvrables écoulés pour la période analysée, {$previousDays} pour la période de comparaison.";
+        } elseif (abs($days - $previousDays) > 0.1 * max($days, $previousDays)) {
+            $warnings[] = "Les périodes n'ont pas la même durée : {$days} jours ouvrables pour la période analysée, {$previousDays} pour la période de comparaison.";
+        }
+
+        return $warnings;
     }
 
     private function periodData(Carbon $start, Carbon $end): array
@@ -175,20 +217,36 @@ class WeeklyManagementReportService
         ];
     }
 
-    private function overdueCredits(Carbon $asOf): array
+    /**
+     * Crédits en retard à la fin de la période (ou aujourd'hui si elle n'est pas terminée).
+     * Une échéance payée depuis compte encore comme en retard à cette date : sans cela, plus une
+     * période est ancienne, moins elle aurait de retards, et la comparaison serait faussée.
+     * Même règle que DecisionDashboardService::encoursAu.
+     */
+    private function overdueCredits(Carbon $end): array
     {
-        $credits = Credit::query()
-            ->with(['user:id,code,name,postnom,prenom,telephone', 'repayments'])
+        $asOf = $end->copy()->min(now()->endOfDay());
+        $day = $asOf->toDateString();
+        $unpaidAtDate = fn ($query) => $query->where(fn ($q) => $q
             ->where('is_paid', false)
-            ->whereHas('repayments', function (Builder $query) use ($asOf) {
-                $query->where('is_paid', false)
-                    ->whereDate('due_date', '<', $asOf->toDateString());
+            ->orWhereRaw('COALESCE(paid_date, DATE(updated_at)) > ?', [$day]));
+
+        $credits = Credit::query()
+            ->with([
+                'user:id,code,name,postnom,prenom,telephone',
+                'repayments' => $unpaidAtDate,
+            ])
+            // Un crédit soldé sans que ses échéances soient cochées n'est plus en retard.
+            ->where(fn (Builder $query) => $query
+                ->where('is_paid', false)
+                ->orWhereRaw('DATE(updated_at) > ?', [$day]))
+            ->whereHas('repayments', function (Builder $query) use ($day, $unpaidAtDate) {
+                $unpaidAtDate($query)->whereDate('due_date', '<', $day);
             })
             ->get();
 
         $details = $credits->map(function (Credit $credit) use ($asOf) {
             $overdueRepayments = $credit->repayments
-                ->where('is_paid', false)
                 ->filter(fn (Repayment $repayment) => Carbon::parse($repayment->due_date)->lt($asOf));
 
             $maxDaysLate = (int) ($overdueRepayments
@@ -401,6 +459,9 @@ class WeeklyManagementReportService
             'adhesion_member' => $this->currencyPercentChange($current['adhesion_member'], $previous['adhesion_member']),
             'interet_credit' => $this->currencyPercentChange($current['interet_credit'], $previous['interet_credit']),
             'charges' => $this->currencyPercentChange($current['charges'], $previous['charges']),
+            'granted_credits_count' => $this->currencyPercentChange($current['granted_credits']['count'], $previous['granted_credits']['count']),
+            'overdue_credits' => $this->currencyPercentChange($current['overdue_credits']['count'], $previous['overdue_credits']['count']),
+            'overdue_credits_over_30' => $this->currencyPercentChange($current['overdue_credits']['over_30_count'], $previous['overdue_credits']['over_30_count']),
             'profitability_products' => $this->currencyPercentChange($current['profitability']['products_total'], $previous['profitability']['products_total']),
             'profitability_charges' => $this->currencyPercentChange($current['profitability']['charges_total'], $previous['profitability']['charges_total']),
             'profitability_net_profit' => $this->currencyPercentChange($current['profitability']['net_profit'], $previous['profitability']['net_profit']),

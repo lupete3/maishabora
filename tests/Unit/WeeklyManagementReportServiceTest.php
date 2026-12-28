@@ -51,6 +51,14 @@ class WeeklyManagementReportServiceTest extends TestCase
             foreach (['paid_amount', 'paid_principal', 'paid_interest', 'paid_penalty'] as $field) {
                 $table->double($field)->default(0);
             }
+            $table->timestamps();
+        });
+        Schema::create('membership_cards', function (Blueprint $table) {
+            $table->id();
+            $table->string('card_type')->default('epargne');
+            $table->double('price')->default(0);
+            $table->timestamp('cancelled_at')->nullable();
+            $table->timestamps();
         });
     }
 
@@ -103,5 +111,54 @@ class WeeklyManagementReportServiceTest extends TestCase
         $this->assertSame(100.0, $report['previous']['granted_credits']['amount_total']['USD']);
         $extended = (new WeeklyManagementReportService)->build('2026-09-12', '2026-09-19');
         $this->assertSame(300.0, $extended['current']['granted_credits']['amount_total']['USD']);
+    }
+
+    public function test_two_chosen_periods_are_compared(): void
+    {
+        foreach (['2025-11-10 10:00:00' => 100, '2026-08-10 10:00:00' => 150] as $date => $amount) {
+            $userId = DB::table('users')->insertGetId(['role' => 'membre', 'created_at' => $date]);
+            DB::table('transactions')->insert([
+                'user_id' => $userId, 'type' => 'dépôt', 'currency' => 'USD', 'amount' => $amount, 'created_at' => $date,
+            ]);
+        }
+
+        $report = (new WeeklyManagementReportService)->build('2026-07-01', '2026-09-30', '2025-10-01', '2025-12-31');
+
+        $this->assertSame(150.0, $report['current']['deposits_withdrawals']['deposits']['USD']);
+        $this->assertSame(100.0, $report['previous']['deposits_withdrawals']['deposits']['USD']);
+        $this->assertSame(50.0, $report['variations']['deposits']['USD']);
+    }
+
+    public function test_default_comparison_never_overlaps_the_period(): void
+    {
+        $month = (new WeeklyManagementReportService)->build('2026-09-01', '2026-09-30');
+
+        $this->assertSame('2026-07-28', $month['comparison_period']['start']->toDateString());
+        $this->assertSame('2026-08-26', $month['comparison_period']['end']->toDateString());
+    }
+
+    public function test_overdue_credits_are_counted_as_they_were_at_the_end_of_each_period(): void
+    {
+        $this->travelTo('2026-12-28 09:00:00');
+        // Échéance du 10/08 payée le 15/11 : en retard fin septembre, plus fin novembre.
+        $credit = DB::table('credits')->insertGetId([
+            'currency' => 'USD', 'amount' => 100, 'start_date' => '2026-08-10', 'is_paid' => true,
+            'created_at' => '2026-07-10', 'updated_at' => '2026-11-15 10:00:00',
+        ]);
+        DB::table('repayments')->insert(['credit_id' => $credit, 'due_date' => '2026-08-10', 'paid_date' => '2026-11-15', 'is_paid' => true]);
+        // Échéance future d'une période en cours : pas encore en retard.
+        $other = DB::table('credits')->insertGetId([
+            'currency' => 'USD', 'amount' => 100, 'start_date' => '2026-12-30', 'created_at' => '2026-12-01',
+        ]);
+        DB::table('repayments')->insert(['credit_id' => $other, 'due_date' => '2026-12-30', 'is_paid' => false]);
+
+        $report = (new WeeklyManagementReportService)->build('2026-11-01', '2026-11-30', '2026-09-01', '2026-09-30');
+        $this->assertSame(0, $report['current']['overdue_credits']['count']['USD']);
+        $this->assertSame(1, $report['previous']['overdue_credits']['count']['USD']);
+        $this->assertSame(1, $report['previous']['overdue_credits']['over_30_count']['USD']);
+
+        $year = (new WeeklyManagementReportService)->build('2026-01-01', '2026-12-31', '2025-01-01', '2025-12-31');
+        $this->assertSame(0, $year['current']['overdue_credits']['count']['USD']);
+        $this->assertStringContainsString("n'est pas terminée", $year['warnings'][0]);
     }
 }
