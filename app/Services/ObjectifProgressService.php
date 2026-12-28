@@ -439,18 +439,19 @@ class ObjectifProgressService
         // frais_credit est un pourcentage du montant octroyé
         return $this->agreger(
             $this->creditsOctroyes($start, $end, $currency),
-            'COALESCE(SUM(amount * COALESCE(frais_credit,0) / 100),0)', 'agent_id', $agentIds
+            'COALESCE(SUM(ROUND(amount * COALESCE(frais_credit,0) / 100, 2)),0)', 'agent_id', $agentIds
         );
     }
 
+    /** Argent reçu sur les crédits, à la date de réception (paiements partiels compris). */
     private function paiements(Carbon $start, Carbon $end, ?string $currency): Builder
     {
-        $query = DB::table('repayments')
-            ->join('credits', 'credits.id', '=', 'repayments.credit_id')
-            ->whereBetween('repayments.paid_date', [$start->toDateString(), $end->toDateString()]);
+        $query = DB::table('remboursements_recus')
+            ->join('credits', 'credits.id', '=', 'remboursements_recus.credit_id')
+            ->whereBetween('remboursements_recus.recu_le', [$start->toDateString(), $end->toDateString()]);
 
         if ($currency) {
-            $query->where('credits.currency', $currency);
+            $query->where('remboursements_recus.devise', $currency);
         }
 
         return $query;
@@ -458,17 +459,17 @@ class ObjectifProgressService
 
     protected function remboursementsCapital(Carbon $start, Carbon $end, ?string $currency, ?array $agentIds): float|array
     {
-        return $this->agreger($this->paiements($start, $end, $currency), 'COALESCE(SUM(repayments.paid_principal),0)', 'credits.agent_id', $agentIds);
+        return $this->agreger($this->paiements($start, $end, $currency), 'COALESCE(SUM(remboursements_recus.capital),0)', 'credits.agent_id', $agentIds);
     }
 
     protected function interetsEncaisses(Carbon $start, Carbon $end, ?string $currency, ?array $agentIds): float|array
     {
-        return $this->agreger($this->paiements($start, $end, $currency), 'COALESCE(SUM(repayments.paid_interest),0)', 'credits.agent_id', $agentIds);
+        return $this->agreger($this->paiements($start, $end, $currency), 'COALESCE(SUM(remboursements_recus.interet),0)', 'credits.agent_id', $agentIds);
     }
 
     protected function penalitesEncaissees(Carbon $start, Carbon $end, ?string $currency, ?array $agentIds): float|array
     {
-        return $this->agreger($this->paiements($start, $end, $currency), 'COALESCE(SUM(repayments.paid_penalty),0)', 'credits.agent_id', $agentIds);
+        return $this->agreger($this->paiements($start, $end, $currency), 'COALESCE(SUM(remboursements_recus.penalite),0)', 'credits.agent_id', $agentIds);
     }
 
     /** Capital restant dû des crédits non soldés (situation actuelle). */

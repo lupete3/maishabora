@@ -249,6 +249,7 @@
         'Frais dossiers crédits' => $profit['products']['credit_fees'],
         'Commission adhésion - compte 951' => $profit['products']['adhesion_member'],
         'Intérêts crédit - compte 95' => $profit['products']['interet_credit'],
+        'Pénalités de retard - compte 472' => $profit['products']['penalites'],
     ];
 
     $topProduct = function ($currency) use ($products) {
@@ -526,6 +527,8 @@
                     <tr><td>Commission adhésion USD - compte 951</td><td class="number">{{ $money($previous['adhesion_member']['USD'], 'USD') }}</td><td class="number">{{ $money($current['adhesion_member']['USD'], 'USD') }}</td><td class="number {{ $trendClass($vars['adhesion_member']['USD']) }}">{{ $variation($vars['adhesion_member']['USD']) }}</td></tr>
                     <tr><td>Intérêts crédit - compte 95</td><td class="number">{{ $money($previous['interet_credit']['CDF'], 'CDF') }}</td><td class="number">{{ $money($current['interet_credit']['CDF'], 'CDF') }}</td><td class="number {{ $trendClass($vars['interet_credit']['CDF']) }}">{{ $variation($vars['interet_credit']['CDF']) }}</td></tr>
                     <tr><td>Intérêts crédit - compte 95</td><td class="number">{{ $money($previous['interet_credit']['USD'], 'USD') }}</td><td class="number">{{ $money($current['interet_credit']['USD'], 'USD') }}</td><td class="number {{ $trendClass($vars['interet_credit']['USD']) }}">{{ $variation($vars['interet_credit']['USD']) }}</td></tr>
+                    <tr><td>Pénalités de retard - compte 472</td><td class="number">{{ $money($previous['penalites']['CDF'], 'CDF') }}</td><td class="number">{{ $money($current['penalites']['CDF'], 'CDF') }}</td><td class="number {{ $trendClass($vars['penalites']['CDF']) }}">{{ $variation($vars['penalites']['CDF']) }}</td></tr>
+                    <tr><td>Pénalités de retard - compte 472</td><td class="number">{{ $money($previous['penalites']['USD'], 'USD') }}</td><td class="number">{{ $money($current['penalites']['USD'], 'USD') }}</td><td class="number {{ $trendClass($vars['penalites']['USD']) }}">{{ $variation($vars['penalites']['USD']) }}</td></tr>
                 </tbody>
             </table>
 

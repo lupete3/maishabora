@@ -68,6 +68,7 @@ class DecisionDashboardServiceTest extends TestCase
             $t->string('currency');
             $t->decimal('amount', 15, 2);
             $t->decimal('frais_credit', 8, 2)->nullable();
+            $t->decimal('mutuelle', 15, 2)->default(0);
             $t->boolean('is_paid')->default(false);
             $t->timestamps();
         });
@@ -85,6 +86,15 @@ class DecisionDashboardServiceTest extends TestCase
             $t->decimal('paid_interest', 15, 2)->default(0);
             $t->decimal('paid_penalty', 15, 2)->default(0);
             $t->timestamps();
+        });
+        Schema::create('remboursements_recus', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('credit_id');
+            $t->date('recu_le');
+            $t->string('devise');
+            foreach (['capital', 'interet', 'penalite'] as $part) {
+                $t->decimal($part, 15, 3)->default(0);
+            }
         });
         Schema::create('membership_cards', function (Blueprint $t) {
             $t->id();
@@ -263,6 +273,7 @@ class DecisionDashboardServiceTest extends TestCase
     {
         // Paiement de 20 000 sur l'échéance du crédit 2, le 20/04
         DB::table('repayments')->where('credit_id', 2)->update(['paid_principal' => 20000, 'paid_date' => '2026-04-20']);
+        DB::table('remboursements_recus')->insert(['credit_id' => 2, 'recu_le' => '2026-04-20', 'devise' => 'CDF', 'capital' => 20000]);
         $this->assertEquals(140000, $this->service->encoursAu(Carbon::parse('2026-04-19'), 'CDF'));
         $this->assertEquals(120000, $this->service->encoursAu(Carbon::parse('2026-04-25'), 'CDF'));
 

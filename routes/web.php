@@ -209,6 +209,7 @@ Route::middleware(['auth', 'check.status', 'auth.session', 'permission:capturer-
     Route::get('/', [\App\Http\Controllers\CaptureController::class, 'index'])->name('index');
     Route::post('/', [\App\Http\Controllers\CaptureController::class, 'store'])->name('store');
     Route::get('/{capture}', [\App\Http\Controllers\CaptureController::class, 'show'])->name('show');
+    Route::get('/{capture}/pdf', [\App\Http\Controllers\CaptureController::class, 'pdf'])->name('pdf');
     Route::post('/{capture}/releves', [\App\Http\Controllers\CaptureController::class, 'storeReleve'])->name('releves.store');
     Route::post('/{capture}/releves/{releve}/annuler', [\App\Http\Controllers\CaptureController::class, 'cancelReleve'])->name('releves.cancel');
 });

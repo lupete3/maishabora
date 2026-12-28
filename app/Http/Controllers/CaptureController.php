@@ -5,9 +5,14 @@ namespace App\Http\Controllers;
 use App\Helpers\UserLogHelper;
 use App\Models\Capture;
 use App\Models\CaptureReleve;
+use App\Models\CompanyInformation;
 use App\Services\CaptureService;
+use App\Support\CaptureRapport;
+use App\Support\CaptureResume;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use RuntimeException;
@@ -61,30 +66,20 @@ class CaptureController extends Controller
 
     public function show(Request $request, Capture $capture)
     {
-        $autres = Capture::where('id', '!=', $capture->id)->orderByDesc('date_situation')->orderByDesc('id')
-            ->limit(60)->get(['id', 'libelle', 'date_situation']);
-        $reference = $request->filled('avec') ? Capture::findOrFail($request->integer('avec')) : null;
-
-        $agents = DB::table('capture_indicateurs')
-            ->where('capture_id', $capture->id)->whereNotNull('agent_id')
-            ->whereIn('code', ['encours', 'risque_30', 'depots_dus', 'collecte_totale'])
-            ->whereIn('periode', ['situation', 'annee'])
-            ->get()->groupBy('agent_id');
-        $noms = DB::table('users')->whereIn('id', $agents->keys())->get(['id', 'name', 'postnom'])
-            ->mapWithKeys(fn ($u) => [$u->id => trim("{$u->name} {$u->postnom}")]);
-
-        return view('captures.show', [
-            'capture' => $capture,
-            'reference' => $reference,
-            'autres' => $autres,
-            'valeurs' => $this->valeurs($capture),
-            'valeursReference' => $reference ? $this->valeurs($reference) : [],
-            'caisses' => DB::table('capture_caisses')->where('capture_id', $capture->id)
-                ->orderByDesc('nature')->orderBy('nom')->orderBy('devise')->get(),
-            'agents' => $agents->map(fn ($lignes) => $lignes->mapWithKeys(fn ($l) => ["{$l->code}|{$l->devise}" => (float) $l->valeur])),
-            'noms' => $noms,
-            'releves' => $capture->releves()->orderBy('id')->get(),
+        return view('captures.show', $this->rapport($request, $capture) + [
+            'autres' => Capture::where('id', '!=', $capture->id)->orderByDesc('date_situation')->orderByDesc('id')
+                ->limit(60)->get(['id', 'libelle', 'date_situation']),
         ]);
+    }
+
+    /** La capture complète en PDF, avec les mêmes blocs que la page. */
+    public function pdf(Request $request, Capture $capture)
+    {
+        UserLogHelper::log_user_activity('Capture_situation', "Téléchargement PDF de la capture n° {$capture->id}");
+
+        return Pdf::loadView('pdf.capture', $this->rapport($request, $capture) + ['company' => CompanyInformation::first()])
+            ->setPaper('A4')
+            ->download("capture-{$capture->id}-{$capture->date_situation->format('Y-m-d')}.pdf");
     }
 
     public function storeReleve(Request $request, Capture $capture)
@@ -118,6 +113,43 @@ class CaptureController extends Controller
         }
 
         return redirect()->route('captures.show', $capture)->with('success', 'Relevé annulé.');
+    }
+
+    /** Tout ce que montrent la page et le PDF. */
+    private function rapport(Request $request, Capture $capture): array
+    {
+        $reference = $request->filled('avec') ? Capture::findOrFail($request->integer('avec')) : null;
+        $caisses = $this->caisses($capture);
+        $valeurs = CaptureRapport::completer($this->valeurs($capture), $caisses);
+        $valeursReference = $reference ? CaptureRapport::completer($this->valeurs($reference), $this->caisses($reference)) : null;
+
+        $agents = DB::table('capture_indicateurs')
+            ->where('capture_id', $capture->id)->whereNotNull('agent_id')
+            ->whereIn('code', ['encours', 'risque_30', 'depots_dus', 'collecte_totale'])
+            ->whereIn('periode', ['situation', 'annee'])
+            ->get()->groupBy('agent_id')
+            ->map(fn ($lignes) => $lignes->mapWithKeys(fn ($l) => ["{$l->code}|{$l->devise}" => (float) $l->valeur]));
+        $noms = DB::table('users')->whereIn('id', $agents->keys())->get(['id', 'name', 'postnom'])
+            ->mapWithKeys(fn ($u) => [$u->id => trim("{$u->name} {$u->postnom}")]);
+        [$internes, $vraies] = $caisses->partition(fn ($c) => $c->nature === 'agent'
+            && CaptureRapport::estCompteInterne($c->user_id === null ? null : (int) $c->user_id, $c->nom));
+
+        return [
+            'capture' => $capture,
+            'reference' => $reference,
+            'resumes' => array_filter(collect(CaptureService::DEVISES)
+                ->mapWithKeys(fn ($d) => [$d => CaptureResume::pour($d, $valeurs, $valeursReference ?? [])])->all()),
+            'blocs' => CaptureRapport::blocs($capture->date_situation, $valeurs, $valeursReference),
+            'groupesCaisses' => ['Vraies caisses' => $vraies, 'Comptes internes' => $internes],
+            'agents' => CaptureRapport::agents($agents, $noms, $valeurs),
+            'releves' => $capture->releves()->orderBy('id')->get(),
+        ];
+    }
+
+    private function caisses(Capture $capture): Collection
+    {
+        return DB::table('capture_caisses')->where('capture_id', $capture->id)
+            ->orderByDesc('nature')->orderBy('nom')->orderBy('devise')->get();
     }
 
     /** Chiffres de l'institution : ["periode|code|devise" => valeur]. */

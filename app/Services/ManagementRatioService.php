@@ -185,30 +185,12 @@ class ManagementRatioService
     {
         $refDate = Carbon::parse($dateReference)->endOfDay();
 
-        // Total Portfolio Encours
-        $totalPortfolio = (float) Credit::where('currency', $currency)
-            ->where('created_at', '<=', $refDate)
-            ->where('is_paid', false)
-            ->sum('amount');
-
-        // Overdue Portfolio > 30 days
-        $thirtyDaysAgo = $refDate->copy()->subDays(30);
-        $overdue30Ids = Repayment::where('due_date', '<', $thirtyDaysAgo)
-            ->where('is_paid', false)
-            ->whereHas('credit', fn($q) => $q->where('currency', $currency))
-            ->distinct()
-            ->pluck('credit_id');
-        
-        $overdue30Portfolio = (float) Credit::whereIn('id', $overdue30Ids)->sum('amount');
-
-        // Total Overdue (any delay)
-        $overdueIds = Repayment::where('due_date', '<', $refDate)
-            ->where('is_paid', false)
-            ->whereHas('credit', fn($q) => $q->where('currency', $currency))
-            ->distinct()
-            ->pluck('credit_id');
-        
-        $totalOverdue = (float) Credit::whereIn('id', $overdueIds)->sum('amount');
+        // Même règle que le tableau de bord décisionnel : capital restant dû, à la date demandée
+        $portefeuille = app(DecisionDashboardService::class);
+        $asOf = $refDate->copy()->min(now()->endOfDay());
+        $totalPortfolio = $portefeuille->encoursAu($asOf, $currency);
+        $overdue30Portfolio = $portefeuille->encoursAu($asOf, $currency, null, 30);
+        $totalOverdue = $portefeuille->encoursAu($asOf, $currency, null, 0);
 
         // Repayment Stats
         $totalDue = (float) Repayment::where('due_date', '<=', $refDate)
