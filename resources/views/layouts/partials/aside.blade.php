@@ -467,6 +467,15 @@
             </li>
         @endcanany
 
+        @canany(['voir-captures', 'cloturer-periode', 'rouvrir-periode'])
+            <li class="menu-item @if (request()->routeIs('clotures-mois.*')) active @endif">
+                <a href="{{ route('clotures-mois.index') }}" class="menu-link">
+                    <i class="menu-icon tf-icons bx bx-lock-alt"></i>
+                    <div data-i18n="Analytics">Clôture des mois</div>
+                </a>
+            </li>
+        @endcanany
+
         @can('afficher-logs', App\Models\User::class)
             <li class="menu-item @if (request()->is('ai/reports/*')) active open @endif" wire:ignore.self>
                 <a class="menu-link menu-toggle">
