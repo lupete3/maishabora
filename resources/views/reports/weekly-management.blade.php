@@ -50,7 +50,7 @@
         ],
         '5. Remboursements, adhésions et charges' => [
             ['Remboursements crédits', $previous['repayments']['paid_total'], $current['repayments']['paid_total'], $vars['repayments']],
-            ['Commission adhésion membre - compte 734', $previous['adhesion_member'], $current['adhesion_member'], $vars['adhesion_member']],
+            ['Commission adhésion membre - compte 951', $previous['adhesion_member'], $current['adhesion_member'], $vars['adhesion_member']],
             ['Charges - compte 452', $previous['charges'], $current['charges'], $vars['charges'], 'inverse' => true],
         ],
         '6. Situation du bénéfice' => [
@@ -60,6 +60,7 @@
             ['Frais dossiers crédits', $previousProducts['credit_fees'], $products['credit_fees'], $vars['credit_fees']],
             ['Commission adhésion membre - compte 951', $previousProducts['adhesion_member'], $products['adhesion_member'], $vars['adhesion_member']],
             ['Intérêts crédits - compte 95', $previousProducts['interet_credit'], $products['interet_credit'], $vars['interet_credit']],
+            ['Pénalités de retard - compte 472', $previousProducts['penalites'], $products['penalites'], $vars['penalites']],
             ['Total produits', $previous['profitability']['products_total'], $current['profitability']['products_total'], $vars['profitability_products'], 'class' => 'table-light fw-bold'],
             ['Charges - compte 452', $previous['profitability']['charges_total'], $current['profitability']['charges_total'], $vars['profitability_charges'], 'inverse' => true],
             ['Bénéfice net', $previous['profitability']['net_profit'], $current['profitability']['net_profit'], $vars['profitability_net_profit'], 'class' => 'table-primary fw-bold'],

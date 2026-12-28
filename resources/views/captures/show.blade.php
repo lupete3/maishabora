@@ -5,30 +5,23 @@
 @php
     use App\Models\CaptureReleve;
     use App\Services\CaptureService;
+    use App\Support\CaptureRapport;
+    use App\Support\CaptureResume;
 
-    $n = fn ($v, int $d = 2) => $v === null ? '—' : number_format((float) $v, $d, ',', ' ');
-    $ecart = function ($v, $ref, int $d) use ($n) {
-        if ($v === null || $ref === null) {
-            return '—';
-        }
-        $diff = $v - $ref;
-
-        return ($diff > 0 ? '+' : '') . $n($diff, $d) . ($ref != 0.0 ? ' (' . ($diff > 0 ? '+' : '') . $n($diff / abs($ref) * 100, 1) . ' %)' : '');
-    };
-    $par = fn (array $vals, int $seuil, string $devise) => ($vals["situation|encours|{$devise}"] ?? 0) > 0
-        ? $vals["situation|risque_{$seuil}|{$devise}"] / $vals["situation|encours|{$devise}"] * 100 : null;
-    $blocs = [
-        'situation' => ['Situation au ' . $capture->date_situation->format('d/m/Y'), CaptureService::SITUATION],
-        'mois' => ['Activité du mois, du ' . $capture->date_situation->copy()->startOfMonth()->format('d/m/Y') . ' au ' . $capture->date_situation->format('d/m/Y'), CaptureService::ACTIVITE],
-        'annee' => ['Activité de l\'année, du ' . $capture->date_situation->copy()->startOfYear()->format('d/m/Y') . ' au ' . $capture->date_situation->format('d/m/Y'), CaptureService::ACTIVITE],
-    ];
+    $n = fn ($v, int $d = 2) => CaptureRapport::nombre($v === null ? null : (float) $v, $d);
+    $numero = 0;
 @endphp
 
 @section('content')
 <div class="container-xxl flex-grow-1 container-p-y">
 
     <a href="{{ route('captures.index') }}" class="small"><i class="bx bx-arrow-back"></i> Toutes les captures</a>
-    <h4 class="mb-1 mt-1">{{ $capture->libelle }}</h4>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-1">
+        <h4 class="mb-1">{{ $capture->libelle }}</h4>
+        <a href="{{ route('captures.pdf', [$capture] + ($reference ? ['avec' => $reference->id] : [])) }}" class="btn btn-primary">
+            <i class="bx bx-download me-1"></i> Télécharger en PDF
+        </a>
+    </div>
     <p class="text-muted">
         Prise le {{ $capture->prise_a->format('d/m/Y à H:i') }}@if ($capture->prise_par_nom) par {{ $capture->prise_par_nom }}@endif.
         {{ $n($capture->nb_credits, 0) }} crédits en cours, {{ $n($capture->nb_comptes, 0) }} comptes et {{ $capture->nb_caisses }} caisses conservés.
@@ -60,64 +53,87 @@
         </form>
     @endif
 
-    @foreach ($blocs as $periode => [$titre, $definitions])
-        <div class="card mb-4">
-            <div class="card-header"><h5 class="mb-0">{{ $titre }}</h5></div>
-            <div class="table-responsive">
-                <table class="table table-sm mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Indicateur</th>
-                            @foreach (CaptureService::DEVISES as $devise)
-                                <th class="text-end">{{ $devise }}</th>
-                                @if ($reference)<th class="text-end">Évolution {{ $devise }}</th>@endif
-                            @endforeach
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($definitions as $code => [$nom, $unite])
+    {{-- Résumé en langage simple ; le détail complet reste dessous --}}
+    @foreach ($resumes as $devise => $cartes)
+        <section class="card border-start border-3 border-primary mb-4">
+            <div class="card-header pb-2"><h5 class="mb-0">{{ ++$numero }}. L'essentiel en {{ $devise === 'CDF' ? 'francs congolais (CDF)' : 'dollars (USD)' }}</h5></div>
+            <div class="card-body">
+                <div class="row g-3">
+                    @foreach ($cartes as $carte)
+                        <div class="col-md-6 col-xl-4">
+                            <div class="border rounded p-3 h-100">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <span class="text-muted">{{ $carte['titre'] }}</span>
+                                    @if ($carte['signal'] !== 'info')
+                                        <span class="badge bg-{{ $carte['signal'] }}">{{ CaptureResume::SIGNAUX[$carte['signal']] }}</span>
+                                    @endif
+                                </div>
+                                <div class="h4 my-2 text-nowrap">{{ $carte['valeur'] }}</div>
+                                <p class="small mb-0">{{ $carte['phrase'] }}</p>
+                                @if ($carte['evolution'])<p class="small text-muted mb-0 mt-1">{{ $carte['evolution'] }}</p>@endif
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </section>
+    @endforeach
+    <details class="small text-muted mb-4">
+        <summary>D'où viennent les signaux vert, orange et rouge ?</summary>
+        @include('captures._seuils')
+    </details>
+
+    @foreach ($blocs as $bloc)
+        <section class="card border-start border-3 mb-4">
+            <div class="card-header pb-2">
+                <h5 class="mb-1">{{ ++$numero }}. {{ $bloc['titre'] }}</h5>
+                <p class="small text-muted mb-0">{{ $bloc['aide'] }}</p>
+            </div>
+            @if ($bloc['lignes'])
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead class="table-light">
                             <tr>
-                                <td>{{ $nom }}</td>
-                                @if ($unite === 'nombre')
-                                    @php($cle = "{$periode}|{$code}|")
-                                    <td class="text-end" colspan="{{ $reference ? 4 : 2 }}">
-                                        {{ $n($valeurs[$cle] ?? null, 0) }}
-                                        @if ($reference)<span class="text-muted ms-2">{{ $ecart($valeurs[$cle] ?? null, $valeursReference[$cle] ?? null, 0) }}</span>@endif
-                                    </td>
-                                @else
-                                    @foreach (CaptureService::DEVISES as $devise)
-                                        @php($cle = "{$periode}|{$code}|{$devise}")
-                                        @php($d = $unite === 'montant' ? 2 : 0)
-                                        <td class="text-end text-nowrap">{{ $n($valeurs[$cle] ?? null, $d) }}</td>
-                                        @if ($reference)<td class="text-end text-nowrap text-muted">{{ $ecart($valeurs[$cle] ?? null, $valeursReference[$cle] ?? null, $d) }}</td>@endif
-                                    @endforeach
-                                @endif
+                                <th>Indicateur</th>
+                                @foreach (CaptureService::DEVISES as $devise)
+                                    <th class="text-end">{{ $devise }}</th>
+                                    @if ($reference)<th class="text-end">Évolution {{ $devise }}</th>@endif
+                                @endforeach
                             </tr>
-                        @endforeach
-                        @if ($periode === 'situation')
-                            @foreach ([1, 30, 90] as $seuil)
+                        </thead>
+                        <tbody>
+                            @foreach ($bloc['lignes'] as $ligne)
                                 <tr>
-                                    <td>PAR {{ $seuil }} en % de l'encours</td>
-                                    @foreach (CaptureService::DEVISES as $devise)
-                                        @php($p = $par($valeurs, $seuil, $devise))
-                                        <td class="text-end">{{ $n($p) }}{{ $p === null ? '' : ' %' }}</td>
-                                        @if ($reference)
-                                            @php($pr = $par($valeursReference, $seuil, $devise))
-                                            <td class="text-end text-muted">{{ $p === null || $pr === null ? '—' : ($p > $pr ? '+' : '') . $n($p - $pr) . ' point(s)' }}</td>
-                                        @endif
+                                    <td>{{ $ligne['nom'] }}</td>
+                                    @foreach ($ligne['cellules'] as $cellule)
+                                        <td class="text-end text-nowrap">{{ $cellule['valeur'] }}</td>
+                                        @if ($reference)<td class="text-end text-nowrap text-muted">{{ $cellule['evolution'] }}</td>@endif
                                     @endforeach
                                 </tr>
                             @endforeach
-                        @endif
-                    </tbody>
-                </table>
-            </div>
-        </div>
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+            {{-- Nombres sans devise : à part, pour ne pas être lus comme des dollars --}}
+            @if ($bloc['nombres'])
+                <div class="card-body d-flex flex-wrap gap-4">
+                    @foreach ($bloc['nombres'] as $nombre)
+                        <div>
+                            <div class="small text-muted">{{ $nombre['nom'] }}</div>
+                            <span class="fw-semibold">{{ $nombre['valeur'] }}</span>
+                            @if ($reference)<span class="small text-muted ms-1">{{ $nombre['evolution'] }}</span>@endif
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </section>
     @endforeach
+    <p class="small text-muted">« — » : chiffre absent de cette capture ou impossible à calculer.</p>
 
-    <div class="card mb-4">
+    <section class="card border-start border-3 mb-4">
         <div class="card-header">
-            <h5 class="mb-1">Montants constatés</h5>
+            <h5 class="mb-1">{{ ++$numero }}. Montants constatés</h5>
             <p class="small text-muted mb-0">L'argent réellement compté et les soldes des banques ne sont pas dans l'application : notez-les ici le jour même.</p>
         </div>
         <div class="card-body">
@@ -178,51 +194,53 @@
                 </table>
             </div>
         </div>
-    </div>
+    </section>
 
-    <div class="card mb-4">
-        <div class="card-header"><h5 class="mb-0">Caisses</h5></div>
-        <div class="table-responsive">
-            <table class="table table-sm mb-0">
-                <thead class="table-light"><tr><th>Caisse</th><th>Devise</th><th class="text-end">Solde</th><th class="text-end">Écart enregistré</th></tr></thead>
-                <tbody>
-                    @forelse ($caisses as $c)
-                        <tr>
-                            <td>{{ $c->nom }}</td>
-                            <td>{{ $c->devise }}</td>
-                            <td class="text-end">{{ $n($c->solde) }}</td>
-                            <td class="text-end">{{ $n($c->ecart) }}</td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="4" class="text-center text-muted">Aucune caisse.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
+    @foreach ($groupesCaisses as $groupe => $lignes)
+        <section class="card border-start border-3 mb-4">
+            <div class="card-header pb-2"><h5 class="mb-0">{{ ++$numero }}. {{ $groupe }}</h5></div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Nom</th><th>Devise</th><th class="text-end">Solde</th><th class="text-end">Écart enregistré</th></tr></thead>
+                    <tbody>
+                        @forelse ($lignes as $c)
+                            <tr>
+                                <td>{{ $c->nom }}</td>
+                                <td>{{ $c->devise }}</td>
+                                <td class="text-end">{{ $n($c->solde) }}</td>
+                                <td class="text-end">{{ $n($c->ecart) }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="4" class="text-center text-muted">Aucune ligne.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    @endforeach
 
-    <div class="card">
-        <div class="card-header"><h5 class="mb-0">Par agent</h5></div>
+    <section class="card border-start border-3">
+        <div class="card-header pb-2"><h5 class="mb-0">{{ ++$numero }}. Par agent</h5></div>
         <div class="table-responsive">
             <table class="table table-sm mb-0">
                 <thead class="table-light">
                     <tr>
                         <th>Agent</th>
                         @foreach (CaptureService::DEVISES as $devise)
-                            <th class="text-end">Encours {{ $devise }}</th>
-                            <th class="text-end">dont PAR 30</th>
+                            <th class="text-end">Argent prêté {{ $devise }}</th>
+                            <th class="text-end">dont retard de plus de 30 jours</th>
                             <th class="text-end">Dépôts {{ $devise }}</th>
                             <th class="text-end">Collecte de l'année {{ $devise }}</th>
                         @endforeach
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse ($agents as $id => $v)
+                    @forelse ($agents as $agent)
                         <tr>
-                            <td class="text-nowrap">{{ $noms[$id] ?? "Agent n° {$id}" }}</td>
+                            <td class="text-nowrap">{{ $agent['nom'] }}</td>
                             @foreach (CaptureService::DEVISES as $devise)
                                 @foreach (['encours', 'risque_30', 'depots_dus', 'collecte_totale'] as $code)
-                                    <td class="text-end text-nowrap">{{ $n($v["{$code}|{$devise}"] ?? 0) }}</td>
+                                    <td class="text-end text-nowrap">{{ $n($agent['valeurs']["{$code}|{$devise}"] ?? 0) }}</td>
                                 @endforeach
                             @endforeach
                         </tr>
@@ -232,6 +250,6 @@
                 </tbody>
             </table>
         </div>
-    </div>
+    </section>
 </div>
 @endsection

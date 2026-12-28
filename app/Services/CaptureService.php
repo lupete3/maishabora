@@ -19,24 +19,29 @@ use RuntimeException;
  */
 class CaptureService
 {
-    /** À augmenter à chaque changement de règle de calcul ; la version est gardée dans la capture. */
-    public const VERSION_REGLES = 1;
+    /**
+     * 1 : remboursements comptés quand l'échéance est entièrement payée.
+     * 2 : remboursements comptés le jour où l'argent est reçu (docs/regles-de-calcul.md).
+     *
+     * À augmenter à chaque changement de règle de calcul ; la version est gardée dans la capture.
+     */
+    public const VERSION_REGLES = 2;
 
     public const DEVISES = ['CDF', 'USD'];
 
     /** Situation à la date de la capture. unite : montant (par devise), nombre_devise ou nombre. */
     public const SITUATION = [
-        'encours' => ['Encours de crédit (capital restant dû)', 'montant'],
+        'encours' => ['Argent prêté, pas encore remboursé (encours)', 'montant'],
         'interets_a_recevoir' => ['Intérêts restant à payer', 'montant'],
         'penalites_a_recevoir' => ['Pénalités restant à payer', 'montant'],
         'credits_en_cours' => ['Crédits en cours', 'nombre_devise'],
         'emprunteurs' => ['Emprunteurs', 'nombre_devise'],
         'credits_en_retard' => ['Crédits en retard', 'nombre_devise'],
-        'risque_1' => ['Encours à risque, plus de 1 jour (PAR 1)', 'montant'],
-        'risque_30' => ['Encours à risque, plus de 30 jours (PAR 30)', 'montant'],
-        'risque_90' => ['Encours à risque, plus de 90 jours (PAR 90)', 'montant'],
-        'depots_dus' => ['Dépôts dus aux clients', 'montant'],
-        'soldes_negatifs' => ['Soldes clients négatifs', 'montant'],
+        'risque_1' => ['Encours des crédits en retard de plus de 1 jour (PAR 1)', 'montant'],
+        'risque_30' => ['Encours des crédits en retard de plus de 30 jours (PAR 30)', 'montant'],
+        'risque_90' => ['Encours des crédits en retard de plus de 90 jours (PAR 90)', 'montant'],
+        'depots_dus' => ['Argent confié par les clients (dépôts)', 'montant'],
+        'soldes_negatifs' => ['Comptes clients à découvert', 'montant'],
         'epargnants' => ['Comptes clients avec un solde positif', 'nombre_devise'],
         'caisse_centrale' => ['Caisse centrale', 'montant'],
         'caisses_agents' => ['Caisses des agents', 'montant'],
@@ -46,13 +51,16 @@ class CaptureService
 
     /** Activité cumulée du mois et de l'année, mesurée par ObjectifProgressService. */
     public const ACTIVITE = [
-        'collecte_totale' => ['Collecte', 'montant'],
-        'retraits_montant' => ['Retraits', 'montant'],
+        'collecte_totale' => ['Argent déposé par les clients (collecte)', 'montant'],
+        'retraits_montant' => ['Argent retiré par les clients', 'montant'],
         'credits_montant' => ['Crédits octroyés', 'montant'],
         'remboursements_capital' => ['Capital remboursé', 'montant'],
         'interets_encaisses' => ['Intérêts encaissés', 'montant'],
         'penalites_encaissees' => ['Pénalités encaissées', 'montant'],
         'frais_credit' => ['Frais de crédit', 'montant'],
+        'mutuelle' => ['Mutuelle crédit', 'montant'],
+        'retenue_mise' => ['Retenues sur mises', 'montant'],
+        'adhesions' => ['Commissions adhésion', 'montant'],
         'carnets_montant' => ['Ventes de carnets', 'montant'],
         'credits_nombre' => ['Nombre de crédits octroyés', 'nombre'],
         'carnets_vendus' => ['Nombre de carnets vendus', 'nombre'],
@@ -60,9 +68,12 @@ class CaptureService
         'clients_actifs' => ['Membres actifs', 'nombre'],
     ];
 
+    /** Produits lus dans ProduitsService, pour l'institution seulement. */
+    private const PRODUITS = ['mutuelle', 'retenue_mise', 'adhesions'];
+
     private const LOT = 500;
 
-    public function __construct(private ObjectifProgressService $mesures)
+    public function __construct(private ObjectifProgressService $mesures, private ProduitsService $produits)
     {
     }
 
@@ -321,7 +332,17 @@ class CaptureService
         $periodes = ['mois' => $date->copy()->startOfMonth(), 'annee' => $date->copy()->startOfYear()];
 
         foreach ($periodes as $periode => $debut) {
+            $produits = [];
+            foreach (self::DEVISES as $devise) {
+                $produits[$devise] = $this->produits->detail($debut, $date, $devise);
+            }
             foreach (self::ACTIVITE as $code => [, $unite]) {
+                if (in_array($code, self::PRODUITS, true)) {
+                    foreach (self::DEVISES as $devise) {
+                        $noter(0, $periode, $code, $devise, $produits[$devise][$code]);
+                    }
+                    continue;
+                }
                 foreach ($unite === 'nombre' ? [''] : self::DEVISES as $devise) {
                     $noter(0, $periode, $code, $devise, $this->mesures->mesurer($code, $debut, $date, $devise ?: null));
                     foreach ($this->mesures->mesurer($code, $debut, $date, $devise ?: null, $agents) as $id => $valeur) {

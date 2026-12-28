@@ -197,6 +197,11 @@
                                 </p>
                             </div>
                         </div>
+                        <p class="small text-muted mb-2">
+                            <strong>PAR 30, 60, 90 :</strong> tout le capital restant dû des crédits ayant une échéance
+                            impayée depuis plus de 30, 60 ou 90 jours. C'est la même règle que le tableau de bord
+                            décisionnel, le PAR ne se lit donc pas en additionnant les lignes du tableau ci-dessus.
+                        </p>
                         <div class="mt-2 border-top pt-2">
                             <p class="mb-1"><strong>Barème des provisions :</strong></p>
                             <div class="d-flex flex-wrap gap-3">
