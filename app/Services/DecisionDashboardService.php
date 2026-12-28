@@ -30,7 +30,7 @@ class DecisionDashboardService
 
     public const DEVISES = ['CDF', 'USD'];
 
-    public function __construct(private ObjectifProgressService $mesures)
+    public function __construct(private ObjectifProgressService $mesures, private ProduitsService $produits)
     {
     }
 
@@ -149,14 +149,10 @@ class DecisionDashboardService
 
         $collecte = $flux('collecte_totale', $devise);
         $retraits = $flux('retraits_montant', $devise);
-        $interets = $flux('interets_encaisses', $devise);
-        $penalites = $flux('penalites_encaissees', $devise);
-        $frais = $flux('frais_credit', $devise);
-        $carnets = $flux('carnets_montant', $devise);
-
+        $detailProduits = $this->produits->detail($p['start'], $p['end'], $devise, $agentId);
         $produits = [
-            'valeur' => $interets['valeur'] + $penalites['valeur'] + $frais['valeur'] + $carnets['valeur'],
-            'precedent' => $interets['precedent'] + $penalites['precedent'] + $frais['precedent'] + $carnets['precedent'],
+            'valeur' => array_sum($detailProduits),
+            'precedent' => array_sum($this->produits->detail($p['prev_start'], $p['prev_end'], $devise, $agentId)),
         ];
 
         $credits = [
@@ -189,12 +185,8 @@ class DecisionDashboardService
                 'credits_montant' => $credits['montant'],
                 'remboursements' => $flux('remboursements_capital', $devise),
                 'produits' => $produits,
-                'produits_detail' => [
-                    'Intérêts' => $interets['valeur'],
-                    'Pénalités' => $penalites['valeur'],
-                    'Frais de crédit' => $frais['valeur'],
-                    'Ventes de carnets' => $carnets['valeur'],
-                ],
+                // Sans les rubriques à zéro, inutiles dans le graphique
+                'produits_detail' => array_filter(array_combine(ProduitsService::LIBELLES, array_replace(ProduitsService::LIBELLES, $detailProduits))),
                 'taux_remboursement' => $flux('taux_remboursement', $devise),
                 'nouveaux_membres' => $flux('clients_sensibilises'),
                 'membres_actifs' => $flux('clients_actifs'),
@@ -403,13 +395,13 @@ class DecisionDashboardService
                     ->when($agentId, fn ($q) => $q->where('agent_id', $agentId)),
                 'created_at', 'amount', $tranches, $parHeure
             ),
-            // Date de paiement sans heure : en vue « Jour », tout tombe sur 00h
+            // Date de réception sans heure : en vue « Jour », tout tombe sur 00h
             'remboursements' => $this->sommeParTranche(
-                DB::table('repayments')->join('credits', 'credits.id', '=', 'repayments.credit_id')
-                    ->where('credits.currency', $devise)
-                    ->whereBetween('repayments.paid_date', [$p['start']->toDateString(), $p['end']->toDateString()])
+                DB::table('remboursements_recus')->join('credits', 'credits.id', '=', 'remboursements_recus.credit_id')
+                    ->where('remboursements_recus.devise', $devise)
+                    ->whereBetween('remboursements_recus.recu_le', [$p['start']->toDateString(), $p['end']->toDateString()])
                     ->when($agentId, fn ($q) => $q->where('credits.agent_id', $agentId)),
-                'repayments.paid_date', 'repayments.paid_principal', $tranches, $parHeure
+                'remboursements_recus.recu_le', 'remboursements_recus.capital', $tranches, $parHeure
             ),
         ];
 
@@ -475,16 +467,27 @@ class DecisionDashboardService
     public function encoursAu(Carbon $date, string $devise, ?int $agentId = null, ?int $retard = null): float
     {
         $jour = $date->toDateString();
-        $paye = 'COALESCE(repayments.paid_date, DATE(repayments.updated_at))';
-        $restant = "CASE WHEN credits.is_paid = 1 AND DATE(credits.updated_at) <= ? THEN 0
-            ELSE GREATEST(COALESCE(repayments.principal_amount, repayments.expected_amount, 0)
-                - CASE WHEN {$paye} <= ? THEN COALESCE(repayments.paid_principal, 0) ELSE 0 END, 0) END";
+        $du = DB::table('repayments')->groupBy('credit_id')
+            ->selectRaw('credit_id, SUM(COALESCE(principal_amount, expected_amount, 0)) AS du,
+                SUM(GREATEST(COALESCE(principal_amount, expected_amount, 0) - COALESCE(paid_principal, 0), 0)) AS restant');
 
-        $query = DB::table('repayments')
-            ->join('credits', 'credits.id', '=', 'repayments.credit_id')
+        $query = DB::table('credits')
+            ->joinSub($du, 'echeancier', 'echeancier.credit_id', '=', 'credits.id')
             ->where('credits.currency', $devise)
             ->where('credits.created_at', '<=', $date)
             ->when($agentId, fn ($q) => $q->where('credits.agent_id', $agentId));
+
+        if ($jour >= now()->toDateString()) {
+            // Situation actuelle : mêmes lignes que par() et encours_credit
+            $restant = 'echeancier.restant';
+            $query->where('credits.is_paid', false);
+        } else {
+            $recu = DB::table('remboursements_recus')->where('devise', $devise)->where('recu_le', '<=', $jour)
+                ->groupBy('credit_id')->selectRaw('credit_id, SUM(capital) AS recu');
+            $query->leftJoinSub($recu, 'paye', 'paye.credit_id', '=', 'credits.id')
+                ->where(fn ($q) => $q->where('credits.is_paid', false)->orWhereRaw('DATE(credits.updated_at) > ?', [$jour]));
+            $restant = 'GREATEST(echeancier.du - COALESCE(paye.recu, 0), 0)';
+        }
 
         if ($retard !== null) {
             $limite = $date->copy()->subDays($retard)->toDateString();
@@ -499,7 +502,7 @@ class DecisionDashboardService
             });
         }
 
-        return (float) $query->selectRaw("COALESCE(SUM({$restant}), 0) AS v", [$jour, $jour])->value('v');
+        return (float) $query->selectRaw("COALESCE(SUM({$restant}), 0) AS v")->value('v');
     }
 
     /**

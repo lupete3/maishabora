@@ -53,6 +53,15 @@ class WeeklyManagementReportServiceTest extends TestCase
             }
             $table->timestamps();
         });
+        Schema::create('remboursements_recus', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('credit_id');
+            $table->date('recu_le');
+            $table->string('devise');
+            foreach (['capital', 'interet', 'penalite'] as $part) {
+                $table->decimal($part, 15, 3)->default(0);
+            }
+        });
         Schema::create('membership_cards', function (Blueprint $table) {
             $table->id();
             $table->string('card_type')->default('epargne');
@@ -75,7 +84,7 @@ class WeeklyManagementReportServiceTest extends TestCase
             'currency' => 'USD', 'amount' => 9000,
             'created_at' => '2026-08-18 12:00:00', 'start_date' => '2026-09-18',
         ]);
-        $report = (new WeeklyManagementReportService)->build('2026-09-12', '2026-09-18');
+        $report = app(WeeklyManagementReportService::class)->build('2026-09-12', '2026-09-18');
         $credits = $report['current']['granted_credits'];
         $this->assertSame(['CDF' => 3, 'USD' => 3], $credits['count']);
         $this->assertSame(['CDF' => 2300000.0, 'USD' => 2400.0], $credits['amount_total']);
@@ -101,15 +110,18 @@ class WeeklyManagementReportServiceTest extends TestCase
                 'credit_id' => $creditId, 'due_date' => '2026-09-18', 'paid_date' => $date,
                 'paid_amount' => 11, 'paid_principal' => 10, 'paid_interest' => 1,
             ]);
+            DB::table('remboursements_recus')->insert([
+                'credit_id' => $creditId, 'recu_le' => substr($date, 0, 10), 'devise' => 'USD', 'capital' => 10, 'interet' => 1,
+            ]);
         }
-        $report = (new WeeklyManagementReportService)->build('2026-09-12', '2026-09-18');
+        $report = app(WeeklyManagementReportService::class)->build('2026-09-12', '2026-09-18');
         $current = $report['current'];
         $this->assertSame(2, $current['new_clients']['total']);
         $this->assertSame(200.0, $current['granted_credits']['amount_total']['USD']);
         $this->assertSame(40.0, $current['deposits_withdrawals']['deposits']['USD']);
         $this->assertSame(22.0, $current['repayments']['paid_total']['USD']);
         $this->assertSame(100.0, $report['previous']['granted_credits']['amount_total']['USD']);
-        $extended = (new WeeklyManagementReportService)->build('2026-09-12', '2026-09-19');
+        $extended = app(WeeklyManagementReportService::class)->build('2026-09-12', '2026-09-19');
         $this->assertSame(300.0, $extended['current']['granted_credits']['amount_total']['USD']);
     }
 
@@ -122,7 +134,7 @@ class WeeklyManagementReportServiceTest extends TestCase
             ]);
         }
 
-        $report = (new WeeklyManagementReportService)->build('2026-07-01', '2026-09-30', '2025-10-01', '2025-12-31');
+        $report = app(WeeklyManagementReportService::class)->build('2026-07-01', '2026-09-30', '2025-10-01', '2025-12-31');
 
         $this->assertSame(150.0, $report['current']['deposits_withdrawals']['deposits']['USD']);
         $this->assertSame(100.0, $report['previous']['deposits_withdrawals']['deposits']['USD']);
@@ -131,7 +143,7 @@ class WeeklyManagementReportServiceTest extends TestCase
 
     public function test_default_comparison_never_overlaps_the_period(): void
     {
-        $month = (new WeeklyManagementReportService)->build('2026-09-01', '2026-09-30');
+        $month = app(WeeklyManagementReportService::class)->build('2026-09-01', '2026-09-30');
 
         $this->assertSame('2026-07-28', $month['comparison_period']['start']->toDateString());
         $this->assertSame('2026-08-26', $month['comparison_period']['end']->toDateString());
@@ -152,12 +164,12 @@ class WeeklyManagementReportServiceTest extends TestCase
         ]);
         DB::table('repayments')->insert(['credit_id' => $other, 'due_date' => '2026-12-30', 'is_paid' => false]);
 
-        $report = (new WeeklyManagementReportService)->build('2026-11-01', '2026-11-30', '2026-09-01', '2026-09-30');
+        $report = app(WeeklyManagementReportService::class)->build('2026-11-01', '2026-11-30', '2026-09-01', '2026-09-30');
         $this->assertSame(0, $report['current']['overdue_credits']['count']['USD']);
         $this->assertSame(1, $report['previous']['overdue_credits']['count']['USD']);
         $this->assertSame(1, $report['previous']['overdue_credits']['over_30_count']['USD']);
 
-        $year = (new WeeklyManagementReportService)->build('2026-01-01', '2026-12-31', '2025-01-01', '2025-12-31');
+        $year = app(WeeklyManagementReportService::class)->build('2026-01-01', '2026-12-31', '2025-01-01', '2025-12-31');
         $this->assertSame(0, $year['current']['overdue_credits']['count']['USD']);
         $this->assertStringContainsString("n'est pas terminée", $year['warnings'][0]);
     }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\RemboursementsRecusService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -23,6 +24,13 @@ class Repayment extends Model
         'due_date' => 'date',
         'last_penalty_calculation_date' => 'date',
     ];
+
+    protected static function booted(): void
+    {
+        $noter = fn (self $echeance) => app(RemboursementsRecusService::class)->noter($echeance);
+        static::created($noter);
+        static::updated($noter);
+    }
 
     public function credit()
     {

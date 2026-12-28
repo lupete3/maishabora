@@ -157,76 +157,34 @@ class ProvisionCalculator
         return $setting ? $setting->rate : 0.0;
     }
 
-    /**
-     * Calculer capital restant dû (Capital seul, excluant intérêts et pénalités)
-     * Aligné sur le "fond déboursé" pour limiter le risque réel
-     */
-    /**
-     * Calculer capital restant dû (Principal uniquement)
-     * Basé sur le nombre d'échéances payées pour ignorer les intérêts/pénalités dans le risque.
-     */
+    /** Capital restant dû d'une échéance, hors intérêts et pénalités. */
+    private function capitalRestant(Repayment $repayment): float
+    {
+        return max(0.0, (float) ($repayment->principal_amount ?? $repayment->expected_amount) - (float) $repayment->paid_principal);
+    }
+
     private function getOutstandingAmount(Credit $credit): float
     {
-        $totalInstallments = max(1, (int) $credit->installments);
-        $principalPerInstallment = (float) $credit->amount / $totalInstallments;
-
-        // On compte les échéances marquées comme payées
-        $paidCount = $credit->repayments->where('is_paid', true)->count();
-
-        $outstanding = (float) $credit->amount - ($paidCount * $principalPerInstallment);
-
-        return max(0, $outstanding);
+        return $credit->repayments->sum(fn (Repayment $repayment) => $this->capitalRestant($repayment));
     }
 
     /**
-     * Calculer les indicateurs PAR (Portfolio At Risk)
+     * Portefeuille à risque, même règle que le tableau de bord décisionnel : tout le capital restant dû
+     * des crédits ayant une échéance impayée depuis plus de 30, 60 ou 90 jours.
      */
     public function calculatePARIndicators(string $currency = 'all'): array
     {
-        $query = Credit::where('is_paid', false);
+        $portefeuille = app(DecisionDashboardService::class);
+        $devises = $currency === 'all' ? DecisionDashboardService::DEVISES : [$currency];
+        $somme = fn (?int $jours) => array_sum(array_map(fn ($devise) => $portefeuille->encoursAu(now(), $devise, null, $jours), $devises));
 
-        if ($currency !== 'all') {
-            $query->where('currency', $currency);
+        $indicateurs = ['total_outstanding' => $total = $somme(null)];
+        foreach ([30, 60, 90] as $jours) {
+            $indicateurs["par{$jours}"] = $risque = $somme($jours);
+            $indicateurs["par{$jours}_rate"] = $total > 0 ? $risque / $total * 100 : 0;
         }
 
-        $credits = $query->get();
-
-        $totalOutstanding = 0;
-        $par30 = 0;
-        $par60 = 0;
-        $par90 = 0;
-
-        foreach ($credits as $credit) {
-            $totalInstallments = max(1, (int) $credit->installments);
-            $principalPerInstallment = (float) $credit->amount / $totalInstallments;
-
-            $unpaidRepayments = $credit->repayments->where('is_paid', false);
-
-            foreach ($unpaidRepayments as $repayment) {
-                $totalOutstanding += $principalPerInstallment;
-                $classification = $this->classifyRepayment($repayment);
-
-                if (in_array($classification, ['1-30', '31-60', '61-90', '>90'])) {
-                    $par30 += $principalPerInstallment;
-                }
-                if (in_array($classification, ['31-60', '61-90', '>90'])) {
-                    $par60 += $principalPerInstallment;
-                }
-                if (in_array($classification, ['61-90', '>90'])) {
-                    $par90 += $principalPerInstallment;
-                }
-            }
-        }
-
-        return [
-            'total_outstanding' => $totalOutstanding,
-            'par30' => $par30,
-            'par60' => $par60,
-            'par90' => $par90,
-            'par30_rate' => $totalOutstanding > 0 ? ($par30 / $totalOutstanding) * 100 : 0,
-            'par60_rate' => $totalOutstanding > 0 ? ($par60 / $totalOutstanding) * 100 : 0,
-            'par90_rate' => $totalOutstanding > 0 ? ($par90 / $totalOutstanding) * 100 : 0,
-        ];
+        return $indicateurs;
     }
 
     /**
@@ -251,9 +209,6 @@ class ProvisionCalculator
         ];
 
         foreach ($credits as $credit) {
-            $totalInstallments = max(1, (int) $credit->installments);
-            $principalPerInstallment = (float) $credit->amount / $totalInstallments;
-
             $unpaidRepayments = $credit->repayments->where('is_paid', false);
 
             foreach ($unpaidRepayments as $repayment) {
@@ -261,8 +216,9 @@ class ProvisionCalculator
                 $rate = $this->getProvisionRate($classification);
 
                 $stats[$classification]['count']++; // On compte ici le nombre d'échéances concernées ou on peut garder le count par crédit si besoin
-                $stats[$classification]['outstanding'] += $principalPerInstallment;
-                $stats[$classification]['provision'] += ($principalPerInstallment * $rate) / 100;
+                $capital = $this->capitalRestant($repayment);
+                $stats[$classification]['outstanding'] += $capital;
+                $stats[$classification]['provision'] += ($capital * $rate) / 100;
             }
         }
 
@@ -284,17 +240,13 @@ class ProvisionCalculator
         $results = collect();
 
         foreach ($credits as $credit) {
-            $totalInstallments = max(1, (int) $credit->installments);
-            $principalPerInstallment = (float) $credit->amount / $totalInstallments;
-
             $matchingRepayments = $credit->repayments->where('is_paid', false)->filter(function ($r) use ($classification) {
                 return $this->classifyRepayment($r) === $classification;
             });
 
             if ($matchingRepayments->isNotEmpty()) {
                 // On calcule le cumul du principal pour cette catégorie
-                $matchingCount = $matchingRepayments->count();
-                $matchingPrincipal = $matchingCount * $principalPerInstallment;
+                $matchingPrincipal = $matchingRepayments->sum(fn (Repayment $repayment) => $this->capitalRestant($repayment));
                 $rate = $this->getProvisionRate($classification);
 
                 // On clone le crédit pour y attacher les infos spécifiques à cette classification

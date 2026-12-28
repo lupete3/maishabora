@@ -19,8 +19,13 @@ use RuntimeException;
  */
 class CaptureService
 {
-    /** À augmenter à chaque changement de règle de calcul ; la version est gardée dans la capture. */
-    public const VERSION_REGLES = 1;
+    /**
+     * 1 : remboursements comptés quand l'échéance est entièrement payée.
+     * 2 : remboursements comptés le jour où l'argent est reçu (docs/regles-de-calcul.md).
+     *
+     * À augmenter à chaque changement de règle de calcul ; la version est gardée dans la capture.
+     */
+    public const VERSION_REGLES = 2;
 
     public const DEVISES = ['CDF', 'USD'];
 
@@ -53,6 +58,9 @@ class CaptureService
         'interets_encaisses' => ['Intérêts encaissés', 'montant'],
         'penalites_encaissees' => ['Pénalités encaissées', 'montant'],
         'frais_credit' => ['Frais de crédit', 'montant'],
+        'mutuelle' => ['Mutuelle crédit', 'montant'],
+        'retenue_mise' => ['Retenues sur mises', 'montant'],
+        'adhesions' => ['Commissions adhésion', 'montant'],
         'carnets_montant' => ['Ventes de carnets', 'montant'],
         'credits_nombre' => ['Nombre de crédits octroyés', 'nombre'],
         'carnets_vendus' => ['Nombre de carnets vendus', 'nombre'],
@@ -60,9 +68,12 @@ class CaptureService
         'clients_actifs' => ['Membres actifs', 'nombre'],
     ];
 
+    /** Produits lus dans ProduitsService, pour l'institution seulement. */
+    private const PRODUITS = ['mutuelle', 'retenue_mise', 'adhesions'];
+
     private const LOT = 500;
 
-    public function __construct(private ObjectifProgressService $mesures)
+    public function __construct(private ObjectifProgressService $mesures, private ProduitsService $produits)
     {
     }
 
@@ -321,7 +332,17 @@ class CaptureService
         $periodes = ['mois' => $date->copy()->startOfMonth(), 'annee' => $date->copy()->startOfYear()];
 
         foreach ($periodes as $periode => $debut) {
+            $produits = [];
+            foreach (self::DEVISES as $devise) {
+                $produits[$devise] = $this->produits->detail($debut, $date, $devise);
+            }
             foreach (self::ACTIVITE as $code => [, $unite]) {
+                if (in_array($code, self::PRODUITS, true)) {
+                    foreach (self::DEVISES as $devise) {
+                        $noter(0, $periode, $code, $devise, $produits[$devise][$code]);
+                    }
+                    continue;
+                }
                 foreach ($unite === 'nombre' ? [''] : self::DEVISES as $devise) {
                     $noter(0, $periode, $code, $devise, $this->mesures->mesurer($code, $debut, $date, $devise ?: null));
                     foreach ($this->mesures->mesurer($code, $debut, $date, $devise ?: null, $agents) as $id => $valeur) {

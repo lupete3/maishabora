@@ -54,14 +54,15 @@ class TransactionReport extends Component
                 $query->whereBetween('created_at', [Carbon::now()->startOfWeek(), Carbon::now()->endOfWeek()]);
                 break;
             case 'month':
-                $query->whereMonth('created_at', now()->month);
+                $query->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()]);
                 break;
             case 'year':
-                $query->whereYear('created_at', now()->year);
+                $query->whereBetween('created_at', [now()->startOfYear(), now()->endOfYear()]);
                 break;
             case 'custom':
                 if ($this->dateStart && $this->dateEnd) {
-                    $query->whereBetween('created_at', [$this->dateStart, $this->dateEnd]);
+                    // Jour de fin compris en entier
+                    $query->whereFromDate('created_at', $this->dateStart)->whereToDate('created_at', $this->dateEnd);
                 }
                 break;
         }

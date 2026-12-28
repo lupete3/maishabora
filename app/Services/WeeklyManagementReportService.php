@@ -10,17 +10,19 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class WeeklyManagementReportService
 {
-    private const ACCOUNT_RETENU_MISE = 195;
-    private const ACCOUNT_ADHESION_MEMBER = 951;
-    private const ACCOUNT_INTERET_CREDIT = 95;
     private const ACCOUNT_CHARGES = 452;
 
     private const DEPOSIT_TYPES = ['dépôt', 'mise_quotidienne'];
     private const WITHDRAWAL_TYPES = ['retrait', 'retrait_carte_adhesion'];
     private const CURRENCIES = ['CDF', 'USD'];
+
+    public function __construct(private ProduitsService $produits)
+    {
+    }
 
     /**
      * Rapport de la période $startDate - $endDate (par défaut : la dernière semaine terminée),
@@ -94,17 +96,21 @@ class WeeklyManagementReportService
 
     private function periodData(Carbon $start, Carbon $end): array
     {
+        $produits = array_map(fn (string $devise) => $this->produits->detail($start, $end, $devise), array_combine(self::CURRENCIES, self::CURRENCIES));
+        $produit = fn (string $code) => array_map(fn (array $detail) => $detail[$code], $produits);
+
         $data = [
             'new_clients' => $this->newClients($start, $end),
             'membership_cards' => $this->membershipCards($start, $end),
-            'retenu_mise' => $this->agentAccountTotals(self::ACCOUNT_RETENU_MISE, $start, $end),
+            'retenu_mise' => $produit('retenue_mise'),
             'deposits_withdrawals' => $this->depositsWithdrawals($start, $end),
             'granted_credits' => $this->grantedCredits($start, $end),
             'overdue_credits' => $this->overdueCredits($end),
             'repayments' => $this->repayments($start, $end),
-            'adhesion_member' => $this->agentAccountTotals(self::ACCOUNT_ADHESION_MEMBER, $start, $end),
+            'adhesion_member' => $produit('adhesions'),
             'charges' => $this->agentAccountTotals(self::ACCOUNT_CHARGES, $start, $end),
-            'interet_credit' => $this->agentAccountTotals(self::ACCOUNT_INTERET_CREDIT, $start, $end),
+            'interet_credit' => $produit('interets'),
+            'penalites' => $produit('penalites'),
         ];
 
         $data['profitability'] = $this->profitability($data);
@@ -275,19 +281,25 @@ class WeeklyManagementReportService
 
     private function repayments(Carbon $start, Carbon $end): array
     {
-        $repayments = Repayment::query()
-            ->with('credit:id,currency,user_id')
-            ->where('is_paid', true)
-            ->where('paid_date', '>=', $start->toDateString())
-            ->where('paid_date', '<', $end->copy()->addDay()->toDateString())
-            ->get();
+        // Argent reçu dans la période, paiements partiels compris
+        $recus = DB::table('remboursements_recus')
+            ->whereBetween('recu_le', [$start->toDateString(), $end->toDateString()])
+            ->groupBy('devise')
+            ->selectRaw('devise, SUM(capital) AS capital, SUM(interet) AS interet, SUM(penalite) AS penalite')
+            ->get()->keyBy('devise');
+        $total = fn (string $part) => $this->withCurrencies($recus->map(fn ($r) => (float) $r->{$part})->all());
+
+        $nombre = Transaction::query()
+            ->where('type', 'remboursement_de_credit')
+            ->whereBetween('created_at', [$start, $end])
+            ->selectRaw('currency, COUNT(*) AS nb')->groupBy('currency')->pluck('nb', 'currency');
 
         return [
-            'count' => $this->countRepaymentsByCurrency($repayments),
-            'paid_total' => $this->sumRepaymentsByCurrency($repayments, 'paid_amount'),
-            'principal_total' => $this->sumRepaymentsByCurrency($repayments, 'paid_principal'),
-            'interest_total' => $this->sumRepaymentsByCurrency($repayments, 'paid_interest'),
-            'penalty_total' => $this->sumRepaymentsByCurrency($repayments, 'paid_penalty'),
+            'count' => ['CDF' => (int) ($nombre['CDF'] ?? 0), 'USD' => (int) ($nombre['USD'] ?? 0)],
+            'paid_total' => $this->addMoney($total('capital'), $total('interet'), $total('penalite')),
+            'principal_total' => $total('capital'),
+            'interest_total' => $total('interet'),
+            'penalty_total' => $total('penalite'),
         ];
     }
 
@@ -336,32 +348,6 @@ class WeeklyManagementReportService
         }
 
         return $counts;
-    }
-
-    private function countRepaymentsByCurrency(Collection $repayments): array
-    {
-        $counts = ['CDF' => 0, 'USD' => 0];
-        foreach ($repayments as $repayment) {
-            $currency = $repayment->credit->currency ?? null;
-            if (isset($counts[$currency])) {
-                $counts[$currency]++;
-            }
-        }
-
-        return $counts;
-    }
-
-    private function sumRepaymentsByCurrency(Collection $repayments, string $field): array
-    {
-        $totals = ['CDF' => 0.0, 'USD' => 0.0];
-        foreach ($repayments as $repayment) {
-            $currency = $repayment->credit->currency ?? null;
-            if (isset($totals[$currency])) {
-                $totals[$currency] += (float) ($repayment->{$field} ?? 0);
-            }
-        }
-
-        return $totals;
     }
 
     private function countDetailsByCurrency(Collection $details): array
@@ -413,6 +399,7 @@ class WeeklyManagementReportService
 
     private function profitability(array $data): array
     {
+        // Rubriques de ProduitsService, sous les noms attendus par la page et le PDF
         $products = [
             'membership_cards' => $data['membership_cards']['price_total'],
             'retenu_mise' => $data['retenu_mise'],
@@ -420,6 +407,7 @@ class WeeklyManagementReportService
             'credit_fees' => $data['granted_credits']['fees_total'],
             'adhesion_member' => $data['adhesion_member'],
             'interet_credit' => $data['interet_credit'],
+            'penalites' => $data['penalites'],
         ];
 
         $productTotals = $this->addMoney(...array_values($products));
@@ -458,6 +446,7 @@ class WeeklyManagementReportService
             'repayments' => $this->currencyPercentChange($current['repayments']['paid_total'], $previous['repayments']['paid_total']),
             'adhesion_member' => $this->currencyPercentChange($current['adhesion_member'], $previous['adhesion_member']),
             'interet_credit' => $this->currencyPercentChange($current['interet_credit'], $previous['interet_credit']),
+            'penalites' => $this->currencyPercentChange($current['penalites'], $previous['penalites']),
             'charges' => $this->currencyPercentChange($current['charges'], $previous['charges']),
             'granted_credits_count' => $this->currencyPercentChange($current['granted_credits']['count'], $previous['granted_credits']['count']),
             'overdue_credits' => $this->currencyPercentChange($current['overdue_credits']['count'], $previous['overdue_credits']['count']),
