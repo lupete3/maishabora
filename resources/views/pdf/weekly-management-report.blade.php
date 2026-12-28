@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
     <meta charset="utf-8">
-    <title>Rapport hebdomadaire décisionnel</title>
+    <title>{{ $title }} décisionnel</title>
     <style>
         @page { margin: 10px 12px; }
         body {
@@ -307,7 +307,7 @@
     <table class="brand-row">
         <tr>
             <td>
-                <h1 class="title">Rapport hebdomadaire décisionnel</h1>
+                <h1 class="title">{{ $title }} décisionnel</h1>
                 <div class="period">{{ $report['period']['label'] }} | Comparaison : {{ $report['comparison_period']['label'] }}</div>
             </td>
             <td class="stamp">
@@ -439,8 +439,8 @@
                     <tr><th>Indicateur</th><th>CDF</th><th>USD</th></tr>
                 </thead>
                 <tbody>
-                    <tr><td>Produits semaine précédente</td><td class="number">{{ $money($previousProfit['products_total']['CDF'], 'CDF') }}</td><td class="number">{{ $money($previousProfit['products_total']['USD'], 'USD') }}</td></tr>
-                    <tr><td>Produits semaine actuelle</td><td class="number">{{ $money($profit['products_total']['CDF'], 'CDF') }}</td><td class="number">{{ $money($profit['products_total']['USD'], 'USD') }}</td></tr>
+                    <tr><td>Produits période comparée</td><td class="number">{{ $money($previousProfit['products_total']['CDF'], 'CDF') }}</td><td class="number">{{ $money($previousProfit['products_total']['USD'], 'USD') }}</td></tr>
+                    <tr><td>Produits période analysée</td><td class="number">{{ $money($profit['products_total']['CDF'], 'CDF') }}</td><td class="number">{{ $money($profit['products_total']['USD'], 'USD') }}</td></tr>
                     <tr><td>Variation produits</td><td class="number">{{ $variation($vars['profitability_products']['CDF']) }}</td><td class="number">{{ $variation($vars['profitability_products']['USD']) }}</td></tr>
                     <tr><td>Variation charges</td><td class="number">{{ $variation($vars['profitability_charges']['CDF']) }}</td><td class="number">{{ $variation($vars['profitability_charges']['USD']) }}</td></tr>
                     <tr class="profit-row"><td>Variation bénéfice net</td><td class="number">{{ $variation($vars['profitability_net_profit']['CDF']) }}</td><td class="number">{{ $variation($vars['profitability_net_profit']['USD']) }}</td></tr>
@@ -491,7 +491,7 @@
     <table class="brand-row">
         <tr>
             <td>
-                <h1 class="title">Détail des variations hebdomadaires</h1>
+                <h1 class="title">Détail des variations</h1>
                 <div class="period">{{ $report['period']['label'] }} | Référence : {{ $report['comparison_period']['label'] }}</div>
             </td>
             <td class="stamp">
@@ -502,7 +502,10 @@
 </div>
 
 <div class="note">
-    Cette page détaille les écarts entre la semaine analysée et la semaine précédente. Les variations sont calculées par devise quand l'indicateur est financier.
+    Cette page détaille les écarts entre la période analysée et la période de comparaison. Les variations sont calculées par devise quand l'indicateur est financier.
+    @foreach($report['warnings'] as $warning)
+        <br><strong>Attention :</strong> {{ $warning }}
+    @endforeach
 </div>
 
 <table class="two-cols">
@@ -511,7 +514,7 @@
             <div class="section-title">1. Clients et adhésions</div>
             <table class="data">
                 <thead>
-                    <tr><th>Indicateur</th><th>Précédent</th><th>Actuel</th><th>Variation</th></tr>
+                    <tr><th>Indicateur</th><th>Comparée</th><th>Analysée</th><th>Variation</th></tr>
                 </thead>
                 <tbody>
                     <tr><td>Nouveaux clients hommes</td><td class="number">{{ $previous['new_clients']['men'] }}</td><td class="number">{{ $current['new_clients']['men'] }}</td><td class="number {{ $trendClass($vars['new_clients_men']) }}">{{ $variation($vars['new_clients_men']) }}</td></tr>
@@ -529,7 +532,7 @@
             <div class="section-title">2. Dépôts et retraits clients</div>
             <table class="data">
                 <thead>
-                    <tr><th>Indicateur</th><th>Précédent</th><th>Actuel</th><th>Variation</th></tr>
+                    <tr><th>Indicateur</th><th>Comparée</th><th>Analysée</th><th>Variation</th></tr>
                 </thead>
                 <tbody>
                     <tr><td>Dépôts CDF</td><td class="number">{{ $money($previous['deposits_withdrawals']['deposits']['CDF'], 'CDF') }}</td><td class="number">{{ $money($current['deposits_withdrawals']['deposits']['CDF'], 'CDF') }}</td><td class="number {{ $trendClass($vars['deposits']['CDF']) }}">{{ $variation($vars['deposits']['CDF']) }}</td></tr>
@@ -545,7 +548,7 @@
             <div class="section-title">3. Crédits, frais et mutuelle</div>
             <table class="data">
                 <thead>
-                    <tr><th>Indicateur</th><th>Précédent</th><th>Actuel</th><th>Variation</th></tr>
+                    <tr><th>Indicateur</th><th>Comparée</th><th>Analysée</th><th>Variation</th></tr>
                 </thead>
                 <tbody>
                     <tr><td>Crédits octroyés CDF</td><td class="number">{{ $money($previous['granted_credits']['amount_total']['CDF'], 'CDF') }}</td><td class="number">{{ $money($current['granted_credits']['amount_total']['CDF'], 'CDF') }}</td><td class="number {{ $trendClass($vars['granted_credits']['CDF']) }}">{{ $variation($vars['granted_credits']['CDF']) }}</td></tr>
@@ -556,13 +559,17 @@
                     <tr><td>Mutuelle crédit USD</td><td class="number">{{ $money($previous['granted_credits']['mutuelle_total']['USD'], 'USD') }}</td><td class="number">{{ $money($current['granted_credits']['mutuelle_total']['USD'], 'USD') }}</td><td class="number {{ $trendClass($vars['mutuelle_credit']['USD']) }}">{{ $variation($vars['mutuelle_credit']['USD']) }}</td></tr>
                     <tr><td>Remboursements CDF</td><td class="number">{{ $money($previous['repayments']['paid_total']['CDF'], 'CDF') }}</td><td class="number">{{ $money($current['repayments']['paid_total']['CDF'], 'CDF') }}</td><td class="number {{ $trendClass($vars['repayments']['CDF']) }}">{{ $variation($vars['repayments']['CDF']) }}</td></tr>
                     <tr><td>Remboursements USD</td><td class="number">{{ $money($previous['repayments']['paid_total']['USD'], 'USD') }}</td><td class="number">{{ $money($current['repayments']['paid_total']['USD'], 'USD') }}</td><td class="number {{ $trendClass($vars['repayments']['USD']) }}">{{ $variation($vars['repayments']['USD']) }}</td></tr>
+                    <tr><td>Crédits en retard CDF</td><td class="number">{{ $previous['overdue_credits']['count']['CDF'] }}</td><td class="number">{{ $current['overdue_credits']['count']['CDF'] }}</td><td class="number {{ $trendClass($vars['overdue_credits']['CDF'], true) }}">{{ $variation($vars['overdue_credits']['CDF']) }}</td></tr>
+                    <tr><td>Crédits en retard USD</td><td class="number">{{ $previous['overdue_credits']['count']['USD'] }}</td><td class="number">{{ $current['overdue_credits']['count']['USD'] }}</td><td class="number {{ $trendClass($vars['overdue_credits']['USD'], true) }}">{{ $variation($vars['overdue_credits']['USD']) }}</td></tr>
+                    <tr><td>Retards de plus de 30 jours CDF</td><td class="number">{{ $previous['overdue_credits']['over_30_count']['CDF'] }}</td><td class="number">{{ $current['overdue_credits']['over_30_count']['CDF'] }}</td><td class="number {{ $trendClass($vars['overdue_credits_over_30']['CDF'], true) }}">{{ $variation($vars['overdue_credits_over_30']['CDF']) }}</td></tr>
+                    <tr><td>Retards de plus de 30 jours USD</td><td class="number">{{ $previous['overdue_credits']['over_30_count']['USD'] }}</td><td class="number">{{ $current['overdue_credits']['over_30_count']['USD'] }}</td><td class="number {{ $trendClass($vars['overdue_credits_over_30']['USD'], true) }}">{{ $variation($vars['overdue_credits_over_30']['USD']) }}</td></tr>
                 </tbody>
             </table>
 
             <div class="section-title">4. Résultat et charges</div>
             <table class="data">
                 <thead>
-                    <tr><th>Indicateur</th><th>Précédent</th><th>Actuel</th><th>Variation</th></tr>
+                    <tr><th>Indicateur</th><th>Comparée</th><th>Analysée</th><th>Variation</th></tr>
                 </thead>
                 <tbody>
                     <tr><td>Total produits CDF</td><td class="number">{{ $money($previousProfit['products_total']['CDF'], 'CDF') }}</td><td class="number">{{ $money($profit['products_total']['CDF'], 'CDF') }}</td><td class="number {{ $trendClass($vars['profitability_products']['CDF']) }}">{{ $variation($vars['profitability_products']['CDF']) }}</td></tr>
@@ -578,7 +585,7 @@
 </table>
 
 <div class="footer">
-    Page 2/2 - Détail des variations. Les hausses de charges et de retraits sont signalées comme points de vigilance.
+    Page 2/2 - Détail des variations. Les hausses de charges, de retraits et de retards sont signalées comme points de vigilance.
 </div>
 </body>
 </html>
