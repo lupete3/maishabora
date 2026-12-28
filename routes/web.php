@@ -390,6 +390,13 @@ Route::get('/cron/sauvegarde/{token}', function ($token) {
         abort(403, 'Accès refusé');
     }
 
+    // Même appel horaire : capture du dernier jour du mois, avant la sauvegarde pour qu'elle la contienne
+    if (app(\App\Services\CaptureFinDeMoisService::class)->aPrendre()) {
+        dispatch(function () {
+            \Illuminate\Support\Facades\Artisan::call('captures:fin-de-mois');
+        })->afterResponse();
+    }
+
     $service = app(\App\Services\AutomaticBackupService::class);
     if (! $service->estNecessaire()) {
         return sprintf('Sauvegarde récente déjà présente (il y a %.1f h) : rien à faire. %s', $service->ageDerniereHeures(), now());

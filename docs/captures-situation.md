@@ -42,6 +42,14 @@ La page et le PDF (« Télécharger en PDF », `/captures/{id}/pdf`) montrent le
 - **Vraies caisses et comptes internes** : `agent_accounts` contient aussi des comptes de suivi (intérêts, pénalités, commissions, charges, retenues, mutuelle, adhésion). Ils sont affichés à part et exclus de l'argent disponible. Ils sont reconnus par leur identifiant technique ou par un nom commençant par COMPTE, COMMISSION ou RETENU (`CaptureRapport::estCompteInterne`). L'indicateur enregistré `caisses_agents` reste le total des deux. Le tableau de bord décisionnel, lui, additionne encore les deux.
 - **Sans agent** : ligne ajoutée au tableau par agent pour que son total soit celui de l'institution.
 
+## Capture automatique de fin de mois
+- Le dernier jour du mois, à partir de 22 h (heure de l'application), une capture « Fin de mois » (ou « Fin d'année ») se prend toute seule. Si l'appel du soir a manqué, elle est tentée le 1er, tant qu'aucune opération ni pénalité n'a été enregistrée.
+- **Déclenchement en production** : l'adresse `/cron/sauvegarde/<jeton>`, que cron-job.org doit appeler **toutes les heures** (voir `sauvegarde-base.md`). Le planificateur de Laravel n'y tourne pas. Aucune nouvelle adresse à créer.
+- À la main : `php artisan captures:fin-de-mois`. Répéter l'appel est sans effet.
+- La sauvegarde automatique n'est faite qu'une fois par tranche de 20 h : elle peut dater d'avant la capture. Le 31 décembre, télécharger la sauvegarde à la main après la capture.
+- La page des captures affiche une alerte si la dernière fin de mois n'a aucune capture. Un échec est écrit dans le journal de l'application.
+- Code : `CaptureFinDeMoisService`, commande `CaptureFinDeMois`, test `CaptureFinDeMoisTest`.
+
 ## Le 31 décembre
 1. Clôtures des caisses, puis traitement automatique des retards terminé.
 2. Prendre la capture, puis noter l'argent compté et les soldes des banques dans « Montants constatés ».

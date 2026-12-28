@@ -14,6 +14,12 @@
     @if (session('error'))
         <div class="alert alert-warning">{{ session('error') }}</div>
     @endif
+    @if ($manquante)
+        <div class="alert alert-warning">
+            Aucune capture n'existe pour la fin du mois, le {{ $manquante->format('d/m/Y') }}. Les chiffres de ce jour
+            ne peuvent plus être capturés ici : il faut les reconstituer depuis la sauvegarde complète de cette date.
+        </div>
+    @endif
     @if ($errors->any())
         <div class="alert alert-warning">{{ $errors->first() }}</div>
     @endif
@@ -42,7 +48,7 @@
             </form>
             <p class="small text-muted mt-3 mb-0">
                 À faire après la dernière opération de la journée. « Hier soir » n'est accepté que si aucune opération n'a encore été
-                enregistrée aujourd'hui. La capture ne remplace pas la sauvegarde complète de la base.
+                enregistrée aujourd'hui. Le dernier jour du mois, une capture se prend aussi toute seule à partir de {{ \App\Services\CaptureFinDeMoisService::HEURE }} h. La capture ne remplace pas la sauvegarde complète de la base.
             </p>
         </div>
     </div>

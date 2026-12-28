@@ -6,6 +6,7 @@ use App\Helpers\UserLogHelper;
 use App\Models\Capture;
 use App\Models\CaptureReleve;
 use App\Models\CompanyInformation;
+use App\Services\CaptureFinDeMoisService;
 use App\Services\CaptureService;
 use App\Support\CaptureRapport;
 use App\Support\CaptureResume;
@@ -20,7 +21,7 @@ use RuntimeException;
 /** Captures de la situation (permission capturer-situation, vérifiée sur les routes). */
 class CaptureController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, CaptureFinDeMoisService $finDeMois)
     {
         $annee = $request->integer('annee') ?: null;
 
@@ -31,6 +32,7 @@ class CaptureController extends Controller
                 ->orderByDesc('date_situation')->orderByDesc('id')->paginate(20)->withQueryString(),
             'annee' => $annee,
             'annees' => $this->annees(),
+            'manquante' => $finDeMois->manquante(),
         ]);
     }
 
