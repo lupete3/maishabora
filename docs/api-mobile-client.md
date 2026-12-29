@@ -380,7 +380,7 @@ l'utilise** : sans cette route, l'application ne peut pas afficher les soldes.
 
 ## Tranche 6 — Notifications
 
-Le membre est prévenu d'un **dépôt** (ou d'une mise), d'un **retrait** (compte ou carnet) et d'une **échéance de crédit** qui approche : 3 jours avant, puis la veille.
+Le membre est prévenu d'un **dépôt** (ou d'une mise), du versement de son **salaire**, d'un **retrait** (compte ou carnet) et d'une **échéance de crédit** qui approche : 3 jours avant, puis la veille.
 
 ### Fonctionnement
 
@@ -392,6 +392,8 @@ Le membre est prévenu d'un **dépôt** (ou d'une mise), d'un **retrait** (compt
 - Le texte s'affiche sur l'écran verrouillé : il donne le montant de l'opération, **jamais le solde**.
 - Déconnexion, changement de mot de passe ou désactivation en agence : le téléphone ne reçoit plus rien (l'envoi exige un jeton de connexion valide).
 - Pour notifier un autre type d'opération : ajouter une ligne dans `MemberNotifier::TRANSACTIONS`.
+
+**Paie (ajout du 29/12/2026).** Payer un salaire depuis l'écran de la paie envoie « Salaire reçu » au membre payé, avec le montant **net** versé sur son compte (retenue déduite). La ligne `paie_entrant` ajoutée dans `MemberNotifier::TRANSACTIONS` suffit : `PayrollComponent` n'a pas changé. Les écritures internes de la paie (retenue, caissier, charge) n'ont pas d'`account_id` et ne notifient personne. Le type envoyé est `deposit`, que l'application installée connaît déjà : ni migration, ni nouvel APK. L'annulation d'une paie ne notifie pas.
 
 ### Routes (jeton complet)
 
