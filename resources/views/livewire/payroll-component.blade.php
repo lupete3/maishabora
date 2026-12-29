@@ -371,8 +371,25 @@
                 @endif
 
                 <div class="table-search-input mt-2 mt-md-0 w-100 w-md-auto">
-                    <input type="search" wire:model.live.debounce.300ms="search" class="form-control form-control-sm"
+                    <input type="search" wire:model.live.debounce.300ms="searchHistory" class="form-control form-control-sm"
                         placeholder="Rechercher un agent...">
+                </div>
+
+                <div class="dropdown">
+                    <button class="btn btn-sm btn-success dropdown-toggle" type="button" data-bs-toggle="dropdown"
+                        aria-expanded="false" wire:loading.attr="disabled" wire:target="exporter">
+                        <span wire:loading wire:target="exporter" class="spinner-border spinner-border-sm me-1"></span>
+                        <i class="bx bx-download me-1"></i> Exporter
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><h6 class="dropdown-header">Masse salariale</h6></li>
+                        <li><button type="button" class="dropdown-item" wire:click="exporter('masse', 'excel')">Excel</button></li>
+                        <li><button type="button" class="dropdown-item" wire:click="exporter('masse', 'pdf')">PDF</button></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Listing des salaires versés</h6></li>
+                        <li><button type="button" class="dropdown-item" wire:click="exporter('listing', 'excel')">Excel</button></li>
+                        <li><button type="button" class="dropdown-item" wire:click="exporter('listing', 'pdf')">PDF</button></li>
+                    </ul>
                 </div>
             </div>
         </div>

@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Exports\PayrollExport;
 use App\Helpers\UserLogHelper;
 use App\Models\Account;
 use App\Models\AgentAccount;
@@ -12,12 +13,14 @@ use App\Models\Salary;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\UserLog;
+use App\Services\PayrollReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Maatwebsite\Excel\Facades\Excel;
 
 class PayrollComponent extends Component
 {
@@ -29,6 +32,7 @@ class PayrollComponent extends Component
     public $period;
     public $search = '';
     public $searchAgent = '';
+    public $searchHistory = '';
     public $perPage = 10;
     public $perPageSalary = 3;
     public $filterType = 'month';
@@ -515,6 +519,43 @@ class PayrollComponent extends Component
         }, 'bulletin_paie_' . $payrollId . '.pdf');
     }
 
+    /**
+     * Exporte la masse salariale ou le listing des salaires versés, selon les filtres de l'historique.
+     */
+    public function exporter(string $type, string $format)
+    {
+        Gate::authorize('afficher-paye', User::class);
+        abort_unless(in_array($type, ['masse', 'listing'], true) && in_array($format, ['excel', 'pdf'], true), 404);
+
+        $service = app(PayrollReportService::class);
+        $rapport = $type === 'masse' ? $service->masseSalariale($this->filtres()) : $service->listing($this->filtres());
+        $nom = ($type === 'masse' ? 'masse-salariale_' : 'salaires-verses_') . now()->format('Y-m-d_His');
+
+        UserLogHelper::log_user_activity(
+            action: 'export_paie',
+            description: "Export {$format} : {$rapport['titre']} ({$rapport['periode']})"
+        );
+
+        if ($format === 'excel') {
+            return Excel::download(new PayrollExport($rapport), "{$nom}.xlsx");
+        }
+
+        $pdf = Pdf::loadView('pdf.paie-export', compact('rapport'))->setPaper('a4', 'landscape');
+
+        return response()->streamDownload(fn () => print($pdf->output()), "{$nom}.pdf");
+    }
+
+    /** Filtres de l'historique, partagés par le tableau et les exports. */
+    protected function filtres(): array
+    {
+        return [
+            'type' => $this->filterType,
+            'debut' => $this->startDate,
+            'fin' => $this->endDate,
+            'recherche' => $this->searchHistory,
+        ];
+    }
+
     public function editSalary($salaryId)
     {
         Gate::authorize('modifier-salaire', User::class);
@@ -542,6 +583,11 @@ class PayrollComponent extends Component
         }
     }
 
+    public function updatedSearchHistory()
+    {
+        $this->resetPage();
+    }
+
     public function updatedStartDate()
     {
         $this->resetPage();
@@ -557,21 +603,7 @@ class PayrollComponent extends Component
         $users = User::where('role', 'membre')->get();
         $salarries = Salary::paginate($this->perPageSalary);
 
-        $payrolls = Payroll::with('user')
-            ->when($this->search, fn($q) => $q->whereHas('user', fn($uq) => $uq->where('name', 'like', "%$this->search%")))
-            ->when($this->filterType === 'day', function ($q) {
-                $q->whereOnDate('created_at', now()->today());
-            })
-            ->when($this->filterType === 'week', function ($q) {
-                $q->whereBetween('created_at', [now()->startOfWeek(), now()->endOfWeek()]);
-            })
-            ->when($this->filterType === 'month', function ($q) {
-                $q->whereMonth('created_at', now()->month)
-                    ->whereYear('created_at', now()->year);
-            })
-            ->when($this->filterType === 'range' && $this->startDate && $this->endDate, function ($q) {
-                $q->whereBetween('created_at', [$this->startDate . ' 00:00:00', $this->endDate . ' 23:59:59']);
-            })
+        $payrolls = app(PayrollReportService::class)->requete($this->filtres())
             ->orderByDesc('created_at')
             ->paginate($this->perPage);
 
