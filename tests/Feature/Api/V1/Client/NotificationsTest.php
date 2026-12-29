@@ -61,6 +61,31 @@ class NotificationsTest extends TestCase
         $this->assertStringContainsString('Une mise de 2,00 $ a été enregistrée', MemberNotification::first()->body);
     }
 
+    public function test_la_paie_notifie_le_membre_paye_une_seule_fois(): void
+    {
+        $member = $this->member();
+        $account = $this->account($member, 'USD');
+
+        // Mêmes écritures que PayrollComponent : transactions imbriquées,
+        // salaire net sur le compte, puis lignes internes sans account_id
+        DB::beginTransaction();
+        DB::transaction(function () use ($account) {
+            $this->transaction($account, 'paie_sortant', 200, 9000, ['account_id' => null]);
+            $this->transaction($account, 'paie_entrant', 180, 987654);
+            $this->transaction($account, 'paie_entrant', 20, 500, ['account_id' => null]);
+            $this->transaction($account, 'salaire_pour_retrait', 180, 700, ['account_id' => null]);
+            $this->transaction($account, 'charge_salaire', 180, 800, ['account_id' => null]);
+        });
+        $this->assertSame(0, MemberNotification::count());
+        DB::commit();
+
+        $n = MemberNotification::sole();
+        $this->assertSame($member->id, $n->user_id);
+        $this->assertSame('deposit', $n->type);
+        $this->assertSame('Salaire reçu', $n->title);
+        $this->assertSame('Votre salaire net de 180,00 $ a été versé sur votre compte le 24/12/2026 à 10:00.', $n->body);
+    }
+
     public function test_pas_de_notification_pour_les_ecritures_de_caisse_ou_sans_acces_mobile(): void
     {
         $account = $this->account($this->member());
