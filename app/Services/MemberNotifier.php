@@ -20,12 +20,15 @@ use App\Support\TransactionType;
  */
 class MemberNotifier
 {
-    /** type d'opération normalisé => [type de notification, titre, début du texte] */
+    /** type d'opération normalisé => [type de notification, titre, texte avant le montant, texte après] */
     private const TRANSACTIONS = [
-        'depot' => ['deposit', 'Dépôt reçu', 'Un dépôt de'],
-        'mise_quotidienne' => ['deposit', 'Mise reçue', 'Une mise de'],
-        'retrait' => ['withdrawal', 'Retrait effectué', 'Un retrait de'],
-        'retrait_carte_adhesion' => ['withdrawal', 'Retrait sur carnet', 'Un retrait sur carnet de'],
+        'depot' => ['deposit', 'Dépôt reçu', 'Un dépôt de', 'a été enregistré'],
+        'mise_quotidienne' => ['deposit', 'Mise reçue', 'Une mise de', 'a été enregistrée'],
+        // Montant versé sur le compte, retenue déjà déduite. Type « deposit » :
+        // l'application déjà installée sait l'afficher.
+        'paie_entrant' => ['deposit', 'Salaire reçu', 'Votre salaire net de', 'a été versé'],
+        'retrait' => ['withdrawal', 'Retrait effectué', 'Un retrait de', 'a été effectué'],
+        'retrait_carte_adhesion' => ['withdrawal', 'Retrait sur carnet', 'Un retrait sur carnet de', 'a été effectué'],
     ];
 
     public function transactionCreated(Transaction $transaction): ?MemberNotification
@@ -42,11 +45,7 @@ class MemberNotifier
             return null;
         }
 
-        [$type, $title, $intro] = $message;
-        $verb = $type === 'deposit' ? 'a été enregistré' : 'a été effectué';
-        if ($title === 'Mise reçue') {
-            $verb = 'a été enregistrée';
-        }
+        [$type, $title, $intro, $verb] = $message;
 
         return $this->create(
             $member,
