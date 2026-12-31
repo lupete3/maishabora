@@ -68,12 +68,9 @@ class CaptureService
         'clients_actifs' => ['Membres actifs', 'nombre'],
     ];
 
-    /** Produits lus dans ProduitsService, pour l'institution seulement. */
-    private const PRODUITS = ['mutuelle', 'retenue_mise', 'adhesions'];
-
     private const LOT = 500;
 
-    public function __construct(private ObjectifProgressService $mesures, private ProduitsService $produits)
+    public function __construct(private FluxService $flux)
     {
     }
 
@@ -327,28 +324,10 @@ class CaptureService
         }
 
         // Agents ayant un portefeuille ou une caisse, et tout le personnel (ventes, collecte)
-        $agents = DB::table('users')->where('role', '!=', 'membre')->pluck('id')
-            ->merge(array_keys($totaux))->filter()->unique()->values()->all();
-        $periodes = ['mois' => $date->copy()->startOfMonth(), 'annee' => $date->copy()->startOfYear()];
-
-        foreach ($periodes as $periode => $debut) {
-            $produits = [];
-            foreach (self::DEVISES as $devise) {
-                $produits[$devise] = $this->produits->detail($debut, $date, $devise);
-            }
-            foreach (self::ACTIVITE as $code => [, $unite]) {
-                if (in_array($code, self::PRODUITS, true)) {
-                    foreach (self::DEVISES as $devise) {
-                        $noter(0, $periode, $code, $devise, $produits[$devise][$code]);
-                    }
-                    continue;
-                }
-                foreach ($unite === 'nombre' ? [''] : self::DEVISES as $devise) {
-                    $noter(0, $periode, $code, $devise, $this->mesures->mesurer($code, $debut, $date, $devise ?: null));
-                    foreach ($this->mesures->mesurer($code, $debut, $date, $devise ?: null, $agents) as $id => $valeur) {
-                        $noter($id, $periode, $code, $devise, $valeur);
-                    }
-                }
+        $agents = array_values(array_unique(array_filter([...FluxService::personnel(), ...array_keys($totaux)])));
+        foreach (['mois' => $date->copy()->startOfMonth(), 'annee' => $date->copy()->startOfYear()] as $periode => $debut) {
+            foreach ($this->flux->calculer($debut, $date, $agents) as $l) {
+                $noter($l['portee'], $periode, $l['code'], $l['devise'], $l['valeur']);
             }
         }
 

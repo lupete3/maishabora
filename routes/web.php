@@ -216,6 +216,14 @@ Route::middleware(['auth', 'check.status', 'auth.session', 'permission:voir-capt
     Route::post('/{capture}/releves/{releve}/annuler', [\App\Http\Controllers\CaptureController::class, 'cancelReleve'])->name('releves.cancel')->middleware('permission:saisir-argent-compte');
 });
 
+// Clôture des mois et totaux par jour
+Route::middleware(['auth', 'check.status', 'auth.session', 'permission:voir-captures|cloturer-periode|rouvrir-periode'])->prefix('clotures-mensuelles')->name('clotures-mois.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\ClotureMoisController::class, 'index'])->name('index');
+    Route::get('/{annee}/{mois}', [\App\Http\Controllers\ClotureMoisController::class, 'show'])->whereNumber(['annee', 'mois'])->name('show');
+    Route::post('/{annee}/{mois}/clore', [\App\Http\Controllers\ClotureMoisController::class, 'clore'])->whereNumber(['annee', 'mois'])->name('clore')->middleware('permission:cloturer-periode');
+    Route::post('/{annee}/{mois}/rouvrir', [\App\Http\Controllers\ClotureMoisController::class, 'rouvrir'])->whereNumber(['annee', 'mois'])->name('rouvrir')->middleware('permission:rouvrir-periode');
+});
+
 // Classement des titulaires : client réel, compte interne ou de test (rapport /comptes-membres)
 Route::middleware(['auth', 'check.status', 'auth.session', 'permission:classer-titulaires-comptes'])->group(function () {
     Route::get('/comptes-membres/classement', [MemberDetailsController::class, 'classementTitulaires'])->name('member.accounts.classement');
@@ -398,6 +406,10 @@ Route::get('/cron/sauvegarde/{token}', function ($token) {
             \Illuminate\Support\Facades\Artisan::call('captures:fin-de-mois');
         })->afterResponse();
     }
+    // Totaux par jour : jours manquants et derniers jours, sans effet quand tout est à jour
+    dispatch(function () {
+        \Illuminate\Support\Facades\Artisan::call('totaux:jour');
+    })->afterResponse();
 
     $service = app(\App\Services\AutomaticBackupService::class);
     if (! $service->estNecessaire()) {

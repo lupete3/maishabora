@@ -13,6 +13,7 @@ Schedule::command('term-deposits:accrue-monthly-interest')->dailyAt('00:05')->wi
 
 // Sans effet hors fin de mois ; en production, c'est l'adresse /cron/sauvegarde qui l'appelle
 Schedule::command('captures:fin-de-mois')->hourly()->withoutOverlapping();
+Schedule::command('totaux:jour')->hourly()->withoutOverlapping();
 
 // Notifications de l'application mobile
 Schedule::command('mobile:remind-repayments')->dailyAt('08:00')->withoutOverlapping();
